@@ -1,0 +1,110 @@
+name: Build original Kodi Android ARM64
+
+on:
+  workflow_dispatch:
+    inputs:
+      kodi_ref:
+        description: "Rama, tag o commit del repositorio oficial xbmc/xbmc"
+        required: false
+        default: "master"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kodi-android-arm64
+  cancel-in-progress: false
+
+jobs:
+  build-kodi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake autopoint bison build-essential cmake curl \
+            default-jdk flex gawk gcc g++ gettext git gperf libtool \
+            lib32stdc++6 lib32z1 lib32z1-dev libcurl4-openssl-dev \
+            nasm pkg-config unzip zip zlib1g-dev
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK required by Kodi
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;28.2.13676358"
+          yes | sdkmanager --licenses
+
+      - name: Fetch official Kodi source
+        env:
+          KODI_REF: ${{ inputs.kodi_ref }}
+        run: |
+          git clone --filter=blob:none https://github.com/xbmc/xbmc.git kodi
+          cd kodi
+          git checkout "$KODI_REF"
+          git submodule update --init --recursive
+          echo "KODI_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Bootstrap Kodi dependency builder
+        working-directory: kodi/tools/depends
+        run: ./bootstrap
+
+      - name: Configure original Kodi dependencies for Android ARM64
+        working-directory: kodi/tools/depends
+        run: |
+          ./configure \
+            --with-tarballs="$HOME/android-tools/xbmc-tarballs" \
+            --host=aarch64-linux-android \
+            --with-sdk-path="$ANDROID_HOME" \
+            --with-ndk-path="$ANDROID_HOME/ndk/28.2.13676358" \
+            --prefix="$HOME/android-tools/xbmc-depends"
+
+      - name: Build original Kodi dependencies
+        working-directory: kodi/tools/depends
+        run: make -j2
+
+      - name: Configure Kodi CMake build
+        working-directory: kodi
+        run: |
+          make -C tools/depends/target/cmakebuildsys \
+            BUILD_DIR="$GITHUB_WORKSPACE/kodi-build"
+
+      - name: Build original Kodi Android application
+        working-directory: kodi-build
+        run: make -j2
+
+      - name: Package original Kodi APK
+        working-directory: kodi-build
+        run: make apk
+
+      - name: Locate APKs
+        id: apk
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/apk-output"
+          find "$GITHUB_WORKSPACE/kodi" "$GITHUB_WORKSPACE/kodi-build" \
+            -type f -name "*.apk" -print -exec cp {} "$GITHUB_WORKSPACE/apk-output/" \;
+          test -n "$(find "$GITHUB_WORKSPACE/apk-output" -type f -name '*.apk' -print -quit)"
+
+      - name: Upload original Kodi APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kodi-original-android-arm64
+          path: apk-output/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Record upstream revision
+        if: always()
+        run: |
+          echo "Kodi upstream commit: ${KODI_COMMIT:-not-fetched}" >> "$GITHUB_STEP_SUMMARY"
