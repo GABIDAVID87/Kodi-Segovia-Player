@@ -328,11 +328,14 @@ class VideoPlayerActivity : Activity() {
                 intArrayOf(0xee080808.toInt(), 0x99080808.toInt(), Color.TRANSPARENT))
         }
         val heading = TextView(this).apply {
-            text = intent.getStringExtra("EXTRA_SEGOVIA_SERIE_NAME") ?: "SEGOVIA TV"
-            setTextColor(Color.WHITE); textSize = 21f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", 1)
+            text = "SEGOVIA TV"
+            setTextColor(0xffffd329.toInt())
+            textSize = 23f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        panel.addView(heading, LinearLayout.LayoutParams(-1, dp(36)))
+        panel.addView(heading, LinearLayout.LayoutParams(-1, dp(38)))
         val subtitle = TextView(this).apply {
             val season = intent.getIntExtra("EXTRA_SEGOVIA_SEASON", 0)
             val ep = intent.getIntExtra("EXTRA_SEGOVIA_EPISODE", 0)
@@ -387,14 +390,14 @@ class VideoPlayerActivity : Activity() {
             return b
         }
         pauseControl = addButton("Ⅱ", "Pausar o reproducir") { runKodi("Pausa") { KodiLib.player.togglePause() } }
-        addButton("↶₁₀", "Retroceder diez segundos") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } }
-        addButton("₁₀↷", "Adelantar diez segundos") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } }
+        addButton("↶ 10", "Retroceder diez segundos") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } }
+        addButton("10 ↷", "Adelantar diez segundos") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } }
         addButton("♫", "Idioma y subtítulos") { audioSubtitleDialog() }
-        addButton("⤢", "Zoom de imagen") {
+        addButton("▣", "Zoom de imagen") {
             zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
             runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
         }
-        panel.addView(row, LinearLayout.LayoutParams(-1, dp(58)))
+        panel.addView(row, LinearLayout.LayoutParams(-1, dp(66)))
         root.addView(panel, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
         setContentView(root)
         refreshFullScreen()
@@ -407,19 +410,26 @@ class VideoPlayerActivity : Activity() {
         text = label
         contentDescription = description
         gravity = Gravity.CENTER
-        textSize = if (label.length > 2) 13f else 21f
-        typeface = android.graphics.Typeface.create("sans-serif-medium", 1)
+        textSize = when (label) {
+            "↶ 10", "10 ↷" -> 18f
+            "Ⅱ" -> 25f
+            else -> 23f
+        }
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         setTextColor(0xffeeeeee.toInt())
         isFocusable = true
         isFocusableInTouchMode = false
+        setPadding(dp(9), dp(5), dp(9), dp(5))
         fun paint(focused: Boolean) {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (focused) 0xffffd329.toInt() else 0x66333333)
-                setStroke(dp(if (focused) 2 else 1), if (focused) 0xffffe36b.toInt() else 0x55777777)
-            }
-            setTextColor(if (focused) 0xff171717.toInt() else 0xffeeeeee.toInt())
-            elevation = if (focused) dp(7).toFloat() else dp(2).toFloat()
+            background = if (focused) GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(4).toFloat()
+                setColor(0x22ffd329)
+                setStroke(dp(1), 0xffffd329.toInt())
+            } else null
+            setTextColor(if (focused) 0xffffd329.toInt() else 0xffeeeeee.toInt())
+            alpha = if (focused) 1f else 0.88f
+            elevation = 0f
         }
         paint(false)
         setOnFocusChangeListener { _, focused -> paint(focused) }
