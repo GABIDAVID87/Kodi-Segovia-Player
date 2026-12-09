@@ -36,6 +36,12 @@ class IncomingVideoActivity : Activity() {
         val playerIntent = Intent(this, VideoPlayerActivity::class.java).apply {
             setDataAndType(uri, source.type?.takeIf { it.startsWith("video/") } ?: "video/*")
             putExtra(Intent.EXTRA_TITLE, title)
+            // Reenviar al reproductor los permisos temporales concedidos por el gestor.
+            addFlags(source.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                ))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             source.clipData?.let { clipData = it }
         }
