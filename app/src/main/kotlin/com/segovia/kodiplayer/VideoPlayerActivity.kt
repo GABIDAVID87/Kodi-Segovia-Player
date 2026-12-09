@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
 import android.content.res.ColorStateList
 import android.app.AlertDialog
@@ -32,6 +33,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
+import java.net.URL
 
 class VideoPlayerActivity : Activity() {
     private val scope = MainScope()
@@ -479,22 +482,54 @@ class VideoPlayerActivity : Activity() {
                     setStroke(dp(1), 0x55777777)
                 }
             }
+            val playlistHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val playlistBanner = android.widget.ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(0xff252a34.toInt()) }
+            }
+            playlistHeader.addView(playlistBanner, LinearLayout.LayoutParams(dp(112), dp(72)).apply {
+                marginEnd = dp(12)
+            })
+            val playlistMetadata = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             val playlistHeading = TextView(this).apply {
                 text = if (seriesTitle.isNotBlank()) seriesTitle else "LISTA DE REPRODUCCIÓN"
                 setTextColor(Color.WHITE)
-                textSize = 19f
+                textSize = 18f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                maxLines = 1
+                maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            playlist.addView(playlistHeading, LinearLayout.LayoutParams(-1, dp(34)))
+            playlistMetadata.addView(playlistHeading, LinearLayout.LayoutParams(-1, -2))
             val seasonLabel = TextView(this).apply {
                 text = if (seasonNumber > 0) "TEMPORADA $seasonNumber" else "PELÍCULAS Y CAPÍTULOS"
                 setTextColor(0xffffd329.toInt())
                 textSize = 13f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
-            playlist.addView(seasonLabel, LinearLayout.LayoutParams(-1, dp(28)))
+            playlistMetadata.addView(seasonLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+            playlistHeader.addView(playlistMetadata, LinearLayout.LayoutParams(0, -2, 1f))
+            playlist.addView(playlistHeader, LinearLayout.LayoutParams(-1, dp(82)))
+            val bannerUrl = intent.getStringExtra("segovia_banner_url")?.trim().orEmpty()
+            if (bannerUrl.isNotBlank()) {
+                Thread {
+                    val bitmap = try {
+                        val connection = URL(bannerUrl).openConnection() as HttpURLConnection
+                        connection.connectTimeout = 8000
+                        connection.readTimeout = 10000
+                        connection.instanceFollowRedirects = true
+                        connection.inputStream.use { BitmapFactory.decodeStream(it) }.also { connection.disconnect() }
+                    } catch (_: Exception) { null }
+                    if (bitmap != null) runOnUiThread {
+                        if (!isFinishing) playlistBanner.setImageBitmap(bitmap)
+                    }
+                }.start()
+            }
             val divider = View(this).apply { setBackgroundColor(0x55777777) }
             playlist.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
             val listScroll = ScrollView(this).apply {
