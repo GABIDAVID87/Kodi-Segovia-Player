@@ -11,9 +11,10 @@ android {
         applicationId = "com.segovia.kodiplayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
-        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 2
+        versionName = "1.1.0-tv"
+        // KodiLib 1.0.0 incluye bibliotecas para ambas arquitecturas ARM.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildTypes {
