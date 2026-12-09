@@ -546,8 +546,37 @@ class VideoPlayerActivity : Activity() {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }
             playlist.addView(footer, LinearLayout.LayoutParams(-1, dp(30)))
+            // El panel comienza cerrado y se despliega desde el icono original de VLC.
+            playlist.visibility = View.GONE
             root.addView(playlist, FrameLayout.LayoutParams(dp(330), -1, Gravity.END).apply {
                 setMargins(0, dp(96), dp(18), dp(238))
+            })
+            val playlistToggle = ImageButton(this).apply {
+                setImageResource(R.drawable.ic_player_playqueue)
+                imageTintList = ColorStateList.valueOf(Color.WHITE)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Mostrar u ocultar capítulos"
+                isFocusable = true
+                isClickable = true
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0x66080808)
+                }
+                setOnFocusChangeListener { view, focused ->
+                    imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
+                    view.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (focused) 0x33ffd329 else 0x66080808)
+                        if (focused) setStroke(dp(2), 0xffffd329.toInt())
+                    }
+                }
+                setOnClickListener {
+                    playlist.visibility = if (playlist.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                }
+            }
+            root.addView(playlistToggle, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, dp(18), dp(24), 0)
             })
         }
 
