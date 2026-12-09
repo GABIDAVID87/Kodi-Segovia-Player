@@ -398,6 +398,145 @@ class VideoPlayerActivity : Activity() {
             runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
         }
         panel.addView(row, LinearLayout.LayoutParams(-1, dp(66)))
+
+        // Interfaz Segovia TV trasladada desde el reproductor VLC personalizado.
+        // Solo se reutiliza la presentación: Kodi continúa siendo el motor de video.
+        val segoviaHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(28), dp(18), dp(28), dp(10))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xdd080808.toInt(), 0x66080808, Color.TRANSPARENT)
+            )
+        }
+        val brand = TextView(this).apply {
+            text = "SEGOVIA TV"
+            setTextColor(0xffffd329.toInt())
+            textSize = 22f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.BOLD
+            )
+        }
+        segoviaHeader.addView(brand, LinearLayout.LayoutParams(-1, dp(34)))
+        val seriesTitle = intent.getStringExtra("segovia_series_title")
+            ?: intent.getStringExtra("series_title")
+            ?: intent.getStringExtra("EXTRA_SEGOVIA_SERIE_NAME")
+            ?: ""
+        val movieTitle = intent.getStringExtra("title")
+            ?: intent.getStringExtra("content_title")
+            ?: KodiLib.player.currentState.item?.title
+            ?: "Reproduciendo"
+        val seasonNumber = intent.getIntExtra("segovia_season",
+            intent.getIntExtra("season", intent.getIntExtra("EXTRA_SEGOVIA_SEASON", 0)))
+        val episodeNumber = intent.getIntExtra("segovia_episode",
+            intent.getIntExtra("episode", intent.getIntExtra("EXTRA_SEGOVIA_EPISODE", 0)))
+        val contentLine = TextView(this).apply {
+            text = if (seriesTitle.isNotBlank()) {
+                buildString {
+                    append(seriesTitle)
+                    if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
+                    if (episodeNumber > 0) append("  ·  CAPÍTULO ").append(episodeNumber)
+                    if (episodeNumber == 0 && movieTitle.isNotBlank()) append("  ·  ").append(movieTitle)
+                }
+            } else movieTitle
+            setTextColor(0xffeeeeee.toInt())
+            textSize = 16f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        segoviaHeader.addView(contentLine, LinearLayout.LayoutParams(-1, dp(30)))
+        root.addView(segoviaHeader, FrameLayout.LayoutParams(-1, dp(86), Gravity.TOP))
+
+        // Playlist lateral: los extras son compatibles con los nombres que ya envía Segovia TV.
+        val playlistTitles = intent.getStringArrayListExtra("segovia_direct_titles")
+            ?: intent.getStringArrayListExtra("segovia_titles")
+            ?: arrayListOf()
+        val playlistUrls = intent.getStringArrayListExtra("segovia_direct_urls")
+            ?: intent.getStringArrayListExtra("segovia_urls")
+            ?: arrayListOf()
+        if (playlistTitles.isNotEmpty()) {
+            val playlist = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(18), dp(12), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(0xe6101420.toInt())
+                    cornerRadius = dp(8).toFloat()
+                    setStroke(dp(1), 0x55777777)
+                }
+            }
+            val playlistHeading = TextView(this).apply {
+                text = if (seriesTitle.isNotBlank()) seriesTitle else "LISTA DE REPRODUCCIÓN"
+                setTextColor(Color.WHITE)
+                textSize = 19f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            playlist.addView(playlistHeading, LinearLayout.LayoutParams(-1, dp(34)))
+            val seasonLabel = TextView(this).apply {
+                text = if (seasonNumber > 0) "TEMPORADA $seasonNumber" else "PELÍCULAS Y CAPÍTULOS"
+                setTextColor(0xffffd329.toInt())
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            playlist.addView(seasonLabel, LinearLayout.LayoutParams(-1, dp(28)))
+            val divider = View(this).apply { setBackgroundColor(0x55777777) }
+            playlist.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+            val listScroll = ScrollView(this).apply {
+                isFillViewport = false
+                isVerticalScrollBarEnabled = false
+            }
+            val listItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val selectedIndex = intent.getIntExtra("segovia_direct_start_index", 0)
+                .coerceIn(0, playlistTitles.lastIndex)
+            playlistTitles.forEachIndexed { index, title ->
+                val selected = index == selectedIndex
+                val item = TextView(this).apply {
+                    text = (if (selected) "▶  " else "     ") + title
+                    setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
+                    textSize = 14f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(7), dp(8), dp(7))
+                    isFocusable = index < playlistUrls.size
+                    isClickable = index < playlistUrls.size
+                    background = if (selected) GradientDrawable().apply {
+                        setColor(0x3322aaff)
+                        cornerRadius = dp(5).toFloat()
+                        setStroke(dp(1), 0x99ffd329.toInt())
+                    } else null
+                    if (index < playlistUrls.size) {
+                        setOnClickListener {
+                            val nextUri = runCatching { Uri.parse(playlistUrls[index]) }.getOrNull()
+                            if (nextUri != null) {
+                                runKodi("Cambiar capítulo") {
+                                    KodiLib.player.open(MediaItem.fromUri(nextUri))
+                                }
+                            }
+                        }
+                    }
+                }
+                listItems.addView(item, LinearLayout.LayoutParams(-1, dp(54)).apply {
+                    bottomMargin = dp(4)
+                })
+            }
+            listScroll.addView(listItems)
+            playlist.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            val footer = TextView(this).apply {
+                text = "SEGOVIA TV"
+                setTextColor(0xffffd329.toInt())
+                textSize = 13f
+                letterSpacing = 0.08f
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            playlist.addView(footer, LinearLayout.LayoutParams(-1, dp(30)))
+            root.addView(playlist, FrameLayout.LayoutParams(dp(330), -1, Gravity.END).apply {
+                setMargins(0, dp(96), dp(18), dp(238))
+            })
+        }
+
         root.addView(panel, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
         setContentView(root)
         refreshFullScreen()
