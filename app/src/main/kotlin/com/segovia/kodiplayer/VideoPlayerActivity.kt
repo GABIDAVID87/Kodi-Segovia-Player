@@ -75,73 +75,145 @@ class VideoPlayerActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
-            setPadding(12, 10, 12, 10)
+            setPadding(dp(16), dp(12), dp(16), dp(20))
         }
+
         val header = TextView(this).apply {
-            text = "SEGOVIA · KODI PLAYER"
+            text = "SEGOVIA KODI PLAYER"
             setTextColor(Color.WHITE)
-            textSize = 19f
+            textSize = 23f
+            setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
         }
-        root.addView(header, LinearLayout.LayoutParams(-1, 42))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(52)))
+
+        video = KodiVideoView(this)
+        video.setBackgroundColor(Color.BLACK)
+        content.addView(video, LinearLayout.LayoutParams(-1, dp(215)))
+
+        val urlLabel = TextView(this).apply {
+            text = "ENLACE DE LA PELÍCULA"
+            setTextColor(0xffdddddd.toInt())
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(18), 0, dp(5))
+        }
+        content.addView(urlLabel)
 
         urlInput = EditText(this).apply {
-            hint = "Pegá el enlace de Google Drive / proxy (https://...)"
+            hint = "Pegá el enlace de Google Drive / proxy"
             setHintTextColor(0xffaaaaaa.toInt())
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 16f
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setSelectAllOnFocus(true)
+            setPadding(dp(12), 0, dp(12), 0)
+            setBackgroundColor(0xff242424.toInt())
         }
-        root.addView(urlInput, LinearLayout.LayoutParams(-1, 52))
+        content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(56)))
 
-        val buttons = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        buttons.addView(action("REPRODUCIR") { playUrl() })
-        buttons.addView(action("PAUSA") { runKodi("Pausa") { KodiLib.player.togglePause() } })
-        buttons.addView(action("-10 s") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } })
-        buttons.addView(action("+10 s") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } })
-        buttons.addView(action("DETENER") { runKodi("Detener") { KodiLib.player.stop() } })
-        root.addView(ScrollView(this).apply { isHorizontalScrollBarEnabled = true; addView(buttons) },
-            LinearLayout.LayoutParams(-1, 54))
+        val playButton = action("▶  REPRODUCIR") { playUrl() }
+        playButton.textSize = 17f
+        playButton.setTextColor(Color.WHITE)
+        playButton.setBackgroundColor(0xff1769aa.toInt())
+        val playParams = LinearLayout.LayoutParams(-1, dp(58))
+        playParams.topMargin = dp(12)
+        content.addView(playButton, playParams)
 
-        video = KodiVideoView(this)
-        root.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
+        fun controlRow(first: View, second: View) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            val params = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+                marginEnd = dp(6)
+            }
+            row.addView(first, params)
+            val secondParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+                marginStart = dp(6)
+            }
+            row.addView(second, secondParams)
+            val rowParams = LinearLayout.LayoutParams(-1, dp(56)).apply {
+                topMargin = dp(10)
+            }
+            content.addView(row, rowParams)
+        }
+
+        val pauseButton = action("Ⅱ  PAUSAR") {
+            runKodi("Pausa") { KodiLib.player.togglePause() }
+        }
+        val backButton = action("−10 SEG") {
+            runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
+        }
+        val forwardButton = action("+10 SEG") {
+            runKodi("Adelantar") { KodiLib.player.seekBy(10) }
+        }
+        listOf(pauseButton, backButton, forwardButton).forEach {
+            it.textSize = 16f
+            it.setTextColor(Color.WHITE)
+            it.setBackgroundColor(0xff333333.toInt())
+        }
+        controlRow(pauseButton, backButton)
+        controlRow(forwardButton, action("DETENER") {
+            runKodi("Detener") { KodiLib.player.stop() }
+        }.apply {
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0xff8b2525.toInt())
+        })
 
         status = TextView(this).apply {
-            setTextColor(0xffdddddd.toInt())
-            textSize = 12f
+            setTextColor(0xffeeeeee.toInt())
+            textSize = 14f
             text = "Esperando inicio del motor…"
-            setPadding(4, 6, 4, 6)
+            setPadding(dp(4), dp(14), dp(4), dp(10))
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(status, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val errorTitle = TextView(this).apply {
             text = "REGISTRO DE ERRORES"
             setTextColor(0xffffcc66.toInt())
-            textSize = 13f
-            setPadding(4, 6, 4, 2)
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(dp(4), dp(8), dp(4), dp(6))
         }
-        root.addView(errorTitle)
+        content.addView(errorTitle)
+
         errorLog = TextView(this).apply {
             setTextColor(0xffff9999.toInt())
-            textSize = 10f
+            textSize = 12f
             text = lastError
-            setPadding(6, 4, 6, 4)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             setBackgroundColor(0xff202020.toInt())
-            maxLines = 5
+            maxLines = 4
         }
-        root.addView(errorLog, LinearLayout.LayoutParams(-1, 76))
+        content.addView(errorLog, LinearLayout.LayoutParams(-1, dp(76)))
+
         val copy = action("COPIAR ERROR") {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Segovia Kodi Player error", lastError))
             Toast.makeText(this, "Registro copiado", Toast.LENGTH_SHORT).show()
         }
-        root.addView(copy, LinearLayout.LayoutParams(-1, 46))
-        setContentView(root)
+        copy.textSize = 15f
+        val copyParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
+            topMargin = dp(10)
+        }
+        content.addView(copy, copyParams)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.BLACK)
+            addView(content)
+        }
+        setContentView(scroll)
     }
 
     private fun playUrl() {
