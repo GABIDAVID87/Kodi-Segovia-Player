@@ -33,3 +33,8 @@ No se reemplazarán ni se reescribirán los componentes originales del motor par
 ## Nota técnica
 
 La guía oficial de Android compila y empaqueta Kodi como aplicación completa. Un reproductor independiente que reutilice su motor requiere trabajo adicional de integración; no debe confundirse con cambiar el nombre del APK oficial.
+
+
+## Interfaz Segovia TV
+
+La pantalla completa del reproductor conserva KodiLib como motor y presenta la marca Segovia TV, los datos de serie/temporada/capítulo y una playlist lateral cuando la actividad recibe los extras `segovia_direct_titles` y `segovia_direct_urls`.
