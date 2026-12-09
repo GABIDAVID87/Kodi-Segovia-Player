@@ -93,7 +93,7 @@ class VideoPlayerActivity : Activity() {
             setHintTextColor(0xffaaaaaa.toInt())
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setSelectAllOnFocus(true)
         }
