@@ -441,8 +441,8 @@ class VideoPlayerActivity : Activity() {
         }
         topRightActions.addView(screenshotButton, LinearLayout.LayoutParams(dp(40), dp(40)))
         val clock = android.widget.TextClock(this).apply {
-            format12Hour = android.text.format.DateFormat.getTimeFormat(this@VideoPlayerActivity).toPattern()
-            format24Hour = android.text.format.DateFormat.getTimeFormat(this@VideoPlayerActivity).toPattern()
+            format12Hour = "h:mm a"
+            format24Hour = "HH:mm"
             setTextColor(Color.WHITE)
             textSize = 18f
             setShadowLayer(11f, 0f, 2f, 0x99000000.toInt())
