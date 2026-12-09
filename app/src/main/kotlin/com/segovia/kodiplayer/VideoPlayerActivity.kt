@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import app.gyrolet.kodilib.KodiLib
@@ -31,6 +32,10 @@ class VideoPlayerActivity : Activity() {
     private lateinit var urlInput: EditText
     private lateinit var status: TextView
     private lateinit var errorLog: TextView
+    private lateinit var seekBar: SeekBar
+    private lateinit var positionText: TextView
+    private lateinit var durationText: TextView
+    private var userSeeking = false
     private lateinit var video: KodiVideoView
     private var lastError = "Sin errores registrados."
     private var engineStarted = false
@@ -54,6 +59,12 @@ class VideoPlayerActivity : Activity() {
                         state.error?.let { append("\nError Kodi: ").append(it) }
                     }
                     state.error?.let { recordError("Kodi player: $it") }
+                }
+            }
+            scope.launch {
+                while (true) {
+                    updateSeekBar()
+                    delay(250)
                 }
             }
             scope.launch {
@@ -97,6 +108,50 @@ class VideoPlayerActivity : Activity() {
         video = KodiVideoView(this)
         video.setBackgroundColor(Color.BLACK)
         content.addView(video, LinearLayout.LayoutParams(-1, dp(215)))
+
+        // Barra de progreso: permite saltar a cualquier punto de la película.
+        val seekRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        positionText = TextView(this).apply {
+            text = "00:00"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(dp(2), 0, dp(6), 0)
+        }
+        durationText = TextView(this).apply {
+            text = "00:00"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setPadding(dp(6), 0, dp(2), 0)
+        }
+        seekBar = SeekBar(this).apply {
+            max = 1000
+            contentDescription = "Barra para adelantar o retroceder la película"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = Unit
+
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    userSeeking = true
+                }
+
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    userSeeking = false
+                    val duration = KodiLib.player.currentState.durationMs
+                    if (duration > 0L) {
+                        runKodi("Buscar posición") {
+                            KodiLib.player.seekTo(duration * bar.progress / 1000)
+                        }
+                    }
+                }
+            })
+        }
+        seekRow.addView(positionText)
+        seekRow.addView(seekBar, LinearLayout.LayoutParams(0, dp(44), 1f))
+        seekRow.addView(durationText)
+        content.addView(seekRow, LinearLayout.LayoutParams(-1, dp(48)))
 
         val urlLabel = TextView(this).apply {
             text = "ENLACE DE LA PELÍCULA"
@@ -214,6 +269,37 @@ class VideoPlayerActivity : Activity() {
             addView(content)
         }
         setContentView(scroll)
+    }
+
+    private fun updateSeekBar() {
+        if (!::seekBar.isInitialized || userSeeking || !engineStarted) return
+        runCatching {
+            val playerState = KodiLib.player.currentState
+            val position = playerState.currentPositionMs().coerceAtLeast(0L)
+            val duration = playerState.durationMs.coerceAtLeast(0L)
+            positionText.text = formatTime(position)
+            durationText.text = formatTime(duration)
+            seekBar.isEnabled = duration > 0L
+            seekBar.progress = if (duration > 0L) {
+                ((position.coerceAtMost(duration) * 1000L) / duration).toInt()
+            } else {
+                0
+            }
+        }.onFailure {
+            recordError("No se pudo actualizar la barra de reproducción: ${it.message}")
+        }
+    }
+
+    private fun formatTime(milliseconds: Long): String {
+        val totalSeconds = milliseconds / 1000L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds / 60L) % 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(minutes, seconds)
+        }
     }
 
     private fun playUrl() {
