@@ -34,50 +34,64 @@
             </intent-filter>
         </activity>
 
-        <!-- Entrada para archivos compartidos: deriva al reproductor integrado sin reemplazar Home. -->
+        <!-- Receptor de archivos multimedia: replica el registro de VLC sin tocar el Launcher/Home. -->
         <activity
             android:name="com.segovia.kodiplayer.IncomingVideoActivity"
             android:exported="true"
             android:noHistory="true"
+            android:grantUriPermissions="true"
             android:theme="@style/Theme.SegoviaTV">
+
+            <!-- Archivos locales y URI compartidas con MIME de video/audio. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
                 <data android:mimeType="video/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
                 <data android:mimeType="application/octet-stream" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:scheme="file" />
+                <data android:mimeType="application/mp4" />
                 <data android:mimeType="application/x-matroska" />
+                <data android:mimeType="video/x-matroska" />
+                <data android:mimeType="application/x-mpegURL" />
+                <data android:mimeType="application/vnd.apple.mpegurl" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/x-ogg" />
+                <data android:mimeType="application/x-flac" />
+                <data android:mimeType="application/vnd.rn-realmedia" />
             </intent-filter>
+
+            <!-- Protocolos de streaming que pueden llegar sin MIME declarado. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:mimeType="video/x-matroska" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rtmp" />
+                <data android:scheme="rtmpe" />
+                <data android:scheme="rtmps" />
+                <data android:scheme="rtp" />
+                <data android:scheme="rtsp" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsh" />
+                <data android:scheme="udp" />
+                <data android:scheme="ftp" />
+                <data android:scheme="sftp" />
+                <data android:scheme="smb" />
             </intent-filter>
+
+            <!-- Compartir desde Drive u otras aplicaciones. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
                 <data android:mimeType="video/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
