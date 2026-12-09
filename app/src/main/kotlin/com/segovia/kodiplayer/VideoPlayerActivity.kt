@@ -409,10 +409,9 @@ class VideoPlayerActivity : Activity() {
             ?: intent.getStringArrayListExtra("segovia_urls")
             ?: arrayListOf()
         // Igual que STV-VLC: solo una serie con varios capítulos tiene playlist.
-        val isSeries = (
-            intent.getStringExtra("content_type").equals("series", ignoreCase = true) ||
-                seriesTitle.isNotBlank()
-            ) && playlistUrls.size > 1 && playlistTitles.size > 1
+        val isSeries = intent.getBooleanExtra("from_external", false) &&
+            intent.getStringExtra("content_type").equals("series", ignoreCase = true) &&
+            playlistUrls.size > 1 && playlistTitles.size > 1
         var currentPlaylistIndex = intent.getIntExtra("segovia_direct_start_index", 0)
             .coerceAtLeast(0).coerceAtMost((playlistUrls.size - 1).coerceAtLeast(0))
 
@@ -762,8 +761,23 @@ class VideoPlayerActivity : Activity() {
                             for (i in 0 until list.childCount) {
                                 val row = list.getChildAt(i) as? TextView ?: continue
                                 val selected = i == currentPlaylistIndex
-                                row.text = (if (selected) "▶  " else "     ") + playlistTitles[i]
-                                row.setTextColor(if (selected) 0xffffd700.toInt() else 0xffeeeeee.toInt())
+                                val prefix = if (selected) "▶  " else "   "
+                                val number = String.format(java.util.Locale.ROOT, "%02d", i + 1)
+                                val label = android.text.SpannableString(prefix + number + "   " + playlistTitles[i])
+                                label.setSpan(
+                                    android.text.style.RelativeSizeSpan(0.83f),
+                                    prefix.length,
+                                    prefix.length + number.length,
+                                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                                )
+                                label.setSpan(
+                                    android.text.style.ForegroundColorSpan(0xffffd700.toInt()),
+                                    prefix.length,
+                                    prefix.length + number.length,
+                                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                                )
+                                row.text = label
+                                row.setTextColor(if (selected || row.hasFocus()) 0xffffd700.toInt() else 0xffeeeeee.toInt())
                             }
                         }
                     }
