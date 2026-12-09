@@ -31,6 +31,8 @@ import android.widget.TextView
 import android.widget.Toast
 import app.gyrolet.kodilib.KodiLib
 import app.gyrolet.kodilib.player.MediaItem
+import app.gyrolet.kodilib.player.MediaTarget
+import app.gyrolet.kodilib.playlist.KodiPlaylist
 import app.gyrolet.kodilib.ui.KodiVideoView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -519,9 +521,9 @@ class VideoPlayerActivity : Activity() {
                     if (index < playlistUrls.size) setOnClickListener {
                         currentPlaylistIndex = index
                         refreshEpisodeRows()
-                        val nextUri = runCatching { Uri.parse(playlistUrls[index]) }.getOrNull()
-                        if (nextUri != null) runKodi("Cambiar capítulo") {
-                            KodiLib.player.open(MediaItem.fromUri(nextUri))
+                        fullScreenContentTitle?.text = playlistTitles.getOrNull(index).orEmpty()
+                        runKodi("Cambiar capítulo") {
+                            KodiLib.player.goTo(index)
                         }
                         showPlayerOverlay()
                     }
@@ -706,28 +708,19 @@ class VideoPlayerActivity : Activity() {
         if (hasNextEpisode) {
             addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
                 val nextIndex = currentPlaylistIndex + 1
-                val nextUri = runCatching { Uri.parse(playlistUrls[nextIndex]) }.getOrNull()
-                if (nextUri != null) {
-                    currentPlaylistIndex = nextIndex
-                    fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: buildString {
-                            if (seriesTitle.isNotBlank()) append(seriesTitle)
-                            if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
-                            if (episodeNumber + nextIndex > 0) append("  ·  CAPÍTULO ").append(episodeNumber + nextIndex)
-                        }
-                    runKodi("Siguiente capítulo") {
-                        KodiLib.player.open(MediaItem.fromUri(nextUri))
-                    }
-                    playlistPanel?.let { panel ->
-                        (panel.getChildAt(2) as? ScrollView)?.let { scroll ->
-                            (scroll.getChildAt(0) as? LinearLayout)?.let { list ->
-                                for (i in 0 until list.childCount) {
-                                    val row = list.getChildAt(i) as? TextView ?: continue
-                                    val selected = i == currentPlaylistIndex
-                                    row.text = (if (selected) "▶  " else "     ") + playlistTitles[i]
-                                    row.setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
-                                }
+                currentPlaylistIndex = nextIndex
+                fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex).orEmpty()
+                runKodi("Siguiente capítulo") {
+                    KodiLib.player.goTo(nextIndex)
+                }
+                playlistPanel?.let { panel ->
+                    (panel.getChildAt(2) as? ScrollView)?.let { scroll ->
+                        (scroll.getChildAt(0) as? LinearLayout)?.let { list ->
+                            for (i in 0 until list.childCount) {
+                                val row = list.getChildAt(i) as? TextView ?: continue
+                                val selected = i == currentPlaylistIndex
+                                row.text = (if (selected) "▶  " else "     ") + playlistTitles[i]
+                                row.setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
                             }
                         }
                     }
@@ -902,10 +895,73 @@ class VideoPlayerActivity : Activity() {
     }
 
     /**
+     * Reconstruye en Kodi la playlist real que antes se cargaba con
+     * PlaybackService.append(mediaList, startIndex) en VLC.
+     * La lista visible y la cola interna de Kodi mantienen el mismo orden.
+     */
+    private fun openIncomingPlaylistIfPresent(): Boolean {
+        val urls = intent.getStringArrayListExtra("segovia_direct_urls")
+            ?: intent.getStringArrayListExtra("segovia_urls")
+            ?: return false
+        if (urls.isEmpty()) return false
+        if (urls.any { it.isBlank() }) {
+            recordError("La playlist de Segovia TV contiene una URL vacía.")
+            return true
+        }
+
+        val startIndex = intent.getIntExtra("segovia_direct_start_index", 0)
+            .coerceIn(0, urls.lastIndex)
+        val safeUrls = urls.map { it.trim() }
+        val startUri = Uri.parse(safeUrls[startIndex])
+        urlInput.setText(startUri.toString())
+        status.text = "Cargando " + safeUrls.size + " capítulos en la playlist de Kodi…"
+
+        val targets: List<MediaTarget> = safeUrls.map { MediaTarget.File(it) }
+        KodiLib.playlist.clear(KodiPlaylist.VIDEO).then(
+            onError = { recordError("No se pudo limpiar la playlist de Kodi: " + it.stackTraceToString()) }
+        ) {
+            KodiLib.playlist.add(KodiPlaylist.VIDEO, targets).then(
+                onError = { recordError("No se pudieron cargar los capítulos en Kodi: " + it.stackTraceToString()) }
+            ) {
+                KodiLib.player.open(
+                    MediaItem.fromTarget(MediaTarget.Playlist(KodiPlaylist.VIDEO, startIndex))
+                ).then(
+                    onError = { recordError("Kodi no pudo iniciar el capítulo seleccionado: " + it.stackTraceToString()) }
+                ) {
+                    runOnUiThread {
+                        val title = intent.getStringArrayListExtra("segovia_direct_titles")
+                            ?.getOrNull(startIndex).orEmpty()
+                        status.text = "Reproduciendo: " + title
+                        showFullScreen()
+                        val rawPosition = intent.extras?.get("position")
+                            ?: intent.extras?.get("segovia_start_position_ms")
+                        val startMs = when (rawPosition) {
+                            is Long -> rawPosition
+                            is Int -> rawPosition.toLong()
+                            is String -> rawPosition.toLongOrNull() ?: 0L
+                            else -> 0L
+                        }
+                        if (startMs > 0L) {
+                            scope.launch {
+                                delay(1200)
+                                runCatching { KodiLib.player.seekTo(startMs) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /**
      * Acepta el contrato de reproducción que Segovia TV enviaba al VLC original.
      * La URL llega como data y los metadatos/lista llegan como extras del Intent.
      */
     private fun openIncomingIntentIfPresent() {
+        // Si Segovia TV envió capítulos, primero creamos la playlist real de Kodi.
+        // No abrir intent.data como archivo suelto: eso dejaba la cola vacía.
+        if (openIncomingPlaylistIfPresent()) return
         val incomingUri = intent.data
             ?: intent.getStringExtra("url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?: intent.getStringExtra("video_url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
