@@ -748,7 +748,7 @@ class VideoPlayerActivity : Activity() {
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         // Capítulo anterior queda a la izquierda del grupo de salto de 10 segundos.
         previousEpisodeButton = if (isSeries) {
-            addVlcButton(android.R.drawable.ic_media_previous, 32, "Capítulo anterior") {
+            addVlcButton(R.drawable.ic_player_previous, 32, "Capítulo anterior") {
                 if (currentPlaylistIndex > 0) {
                     val previousIndex = currentPlaylistIndex - 1
                     currentPlaylistIndex = previousIndex
@@ -787,7 +787,7 @@ class VideoPlayerActivity : Activity() {
 
         // Siguiente capítulo queda a la derecha del grupo de salto de 10 segundos.
         nextEpisodeButton = if (isSeries) {
-            addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
+            addVlcButton(R.drawable.ic_player_next, 32, "Siguiente capítulo") {
                 val nextIndex = currentPlaylistIndex + 1
                 if (nextIndex < playlistUrls.size) {
                     currentPlaylistIndex = nextIndex
