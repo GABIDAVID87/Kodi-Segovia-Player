@@ -605,8 +605,10 @@ class VideoPlayerActivity : Activity() {
 
             playlist.visibility = View.GONE
             // Panel a la derecha, entre la cabecera y la zona inferior de controles.
-            root.addView(playlist, FrameLayout.LayoutParams(dp(330), -1, Gravity.END).apply {
-                setMargins(0, dp(82), dp(16), dp(112))
+            // Igual que STV-VLC: panel lateral de altura completa, separado
+            // 18dp de los bordes y sin reservar una franja inferior de controles.
+            root.addView(playlist, FrameLayout.LayoutParams(dp(430), -1, Gravity.END).apply {
+                setMargins(0, dp(18), dp(18), dp(18))
             })
             playlistPanel = playlist
 
@@ -631,8 +633,15 @@ class VideoPlayerActivity : Activity() {
                     }
                 }
                 setOnClickListener {
-                    playlist.visibility = if (playlist.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                    showPlayerOverlay()
+                    val opening = playlist.visibility != View.VISIBLE
+                    playlist.visibility = if (opening) View.VISIBLE else View.GONE
+                    if (opening) {
+                        // Como en STV-VLC, al abrir la lista se ocultan la cabecera
+                        // y los controles para que el panel quede limpio.
+                        hidePlayerOverlay()
+                    } else {
+                        showPlayerOverlay()
+                    }
                 }
             }
             // VLC: wrap_content + padding 6dp, margen superior 8dp y final 16dp.
@@ -874,11 +883,16 @@ class VideoPlayerActivity : Activity() {
 
     private fun hidePlayerOverlay() {
         if (!fullScreenPlayer) return
-        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle).forEach { view ->
+        listOf(fullScreenHeader, fullScreenControls).forEach { view ->
             view?.animate()?.cancel()
             view?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
                 view.visibility = View.GONE
             }?.start()
+        }
+        // El botón de playlist permanece disponible para cerrar el panel,
+        // igual que el botón de cierre de la lista en STV-VLC.
+        if (fullScreenPlaylistPanel?.visibility != View.VISIBLE) {
+            fullScreenPlaylistToggle?.visibility = View.GONE
         }
     }
 
