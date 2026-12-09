@@ -7,11 +7,11 @@ import android.net.Uri
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
-import androidx.media.MediaBrowserCompat
-import androidx.media.MediaMetadataCompat
-import androidx.media.session.MediaControllerCompat
-import androidx.media.session.MediaSessionCompat
-import androidx.media.session.PlaybackStateCompat
+import android.support.v4.media.MediaBrowserCompat
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
