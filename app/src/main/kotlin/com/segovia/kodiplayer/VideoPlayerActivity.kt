@@ -49,8 +49,9 @@ import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import androidx.mediarouter.app.MediaRouteButton
+import androidx.fragment.app.FragmentActivity
 
-class VideoPlayerActivity : Activity() {
+class VideoPlayerActivity : FragmentActivity() {
     private val scope = MainScope()
     private lateinit var urlInput: EditText
     private lateinit var status: TextView
@@ -442,8 +443,13 @@ class VideoPlayerActivity : Activity() {
             minimumHeight = dp(44)
             setOnFocusChangeListener { _, focused -> alpha = if (focused) 1f else 0.92f }
         }
-        runCatching { CastButtonFactory.setUpMediaRouteButton(this@VideoPlayerActivity, castButton) }
-            .onFailure { recordError("No se pudo preparar el botón Google Cast: ${it.message}") }
+        runCatching {
+            CastButtonFactory.setUpMediaRouteButton(applicationContext, castButton)
+            getDrawable(R.drawable.ic_cast_segovia)?.mutate()?.let { icon ->
+                icon.setTint(Color.WHITE)
+                castButton.setRemoteIndicatorDrawable(icon)
+            }
+        }.onFailure { recordError("No se pudo preparar el botón Google Cast: ${it.message}") }
         topRightActions.addView(castButton, LinearLayout.LayoutParams(dp(44), dp(44)))
         fullScreenCastButton = castButton
         val clock = android.widget.TextClock(this).apply {
