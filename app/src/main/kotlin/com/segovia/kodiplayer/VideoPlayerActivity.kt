@@ -420,6 +420,8 @@ class VideoPlayerActivity : Activity() {
             playlistUrls.size > 1 && playlistTitles.size > 1
         var currentPlaylistIndex = intent.getIntExtra("segovia_direct_start_index", 0)
             .coerceAtLeast(0).coerceAtMost((playlistUrls.size - 1).coerceAtLeast(0))
+        var previousEpisodeButton: ImageButton? = null
+        var nextEpisodeButton: ImageButton? = null
 
         var playlistPanel: LinearLayout? = null
         var playlistToggle: ImageButton? = null
@@ -569,6 +571,10 @@ class VideoPlayerActivity : Activity() {
                     if (index < playlistUrls.size) setOnClickListener {
                         currentPlaylistIndex = index
                         refreshEpisodeRows()
+                        previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
+                        nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
+                        previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
+                        nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
                         fullScreenContentTitle?.text = playlistTitles.getOrNull(index).orEmpty()
                         runKodi("Cambiar capítulo") {
                             KodiLib.player.goTo(index)
@@ -752,8 +758,6 @@ class VideoPlayerActivity : Activity() {
             it.marginStart = dp(8)
             forwardButton.layoutParams = it
         }
-        var previousEpisodeButton: ImageButton? = null
-        var nextEpisodeButton: ImageButton? = null
         previousEpisodeButton = if (isSeries) {
             addVlcButton(android.R.drawable.ic_media_previous, 32, "Capítulo anterior") {
                 if (currentPlaylistIndex > 0) {
