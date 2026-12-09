@@ -396,7 +396,9 @@ class VideoPlayerActivity : Activity() {
 
         var playlistPanel: LinearLayout? = null
         var playlistToggle: ImageButton? = null
-        if (playlistTitles.isNotEmpty()) {
+        // El acceso a la playlist debe estar siempre visible, incluso si la
+        // pantalla recibe un video sin lista de capítulos en los extras.
+        run {
             val playlist = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(18), dp(12), dp(14))
@@ -476,6 +478,15 @@ class VideoPlayerActivity : Activity() {
                         setStroke(dp(1), 0x99ffd329.toInt())
                     } else null
                 }
+            }
+            if (playlistTitles.isEmpty()) {
+                listItems.addView(TextView(this).apply {
+                    text = "No hay capítulos cargados en esta reproducción"
+                    setTextColor(0xffcccccc.toInt())
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(18), dp(12), dp(18))
+                }, LinearLayout.LayoutParams(-1, dp(76)))
             }
             playlistTitles.forEachIndexed { index, title ->
                 val item = TextView(this).apply {
