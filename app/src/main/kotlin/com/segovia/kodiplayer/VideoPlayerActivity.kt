@@ -12,6 +12,8 @@ import android.app.AlertDialog
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -56,6 +58,13 @@ class VideoPlayerActivity : Activity() {
     private lateinit var fullDur: TextView
     private lateinit var pauseControl: ImageButton
     private var zoomLevel = 1
+    private val overlayHandler = Handler(Looper.getMainLooper())
+    private val hidePlayerOverlayRunnable = Runnable { hidePlayerOverlay() }
+    private var fullScreenRoot: FrameLayout? = null
+    private var fullScreenHeader: View? = null
+    private var fullScreenControls: View? = null
+    private var fullScreenPlaylistToggle: View? = null
+    private var fullScreenPlaylistPanel: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -323,104 +332,15 @@ class VideoPlayerActivity : Activity() {
         fullScreenPlayer = true
         window.decorView.systemUiVisibility = 5894 or 1024 or 512 or 4096
         (video.parent as? ViewGroup)?.removeView(video)
+
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(video, FrameLayout.LayoutParams(-1, -1))
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(18))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xee080808.toInt(), 0x99080808.toInt(), Color.TRANSPARENT))
-        }
-        // El encabezado SEGOVIA TV se muestra una sola vez, arriba del reproductor.\n        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        val times = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER_VERTICAL }
-        fullPos = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
-        fullDur = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
-        fullSeek = SeekBar(this).apply {
-            max = 1000
-            isFocusable = true
-            isFocusableInTouchMode = false
-            minimumHeight = dp(24)
-            progressTintList = ColorStateList.valueOf(0xffffd329.toInt())
-            thumbTintList = ColorStateList.valueOf(0xffffd329.toInt())
-            progressBackgroundTintList = ColorStateList.valueOf(0x66777777)
-            setOnFocusChangeListener { _, focus ->
-                val c = if (focus) 0xffffd329.toInt() else 0xff888888.toInt()
-                progressTintList = ColorStateList.valueOf(c)
-                thumbTintList = ColorStateList.valueOf(c)
-            }
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) = Unit
-                override fun onStartTrackingTouch(b: SeekBar) { userSeeking = true }
-                override fun onStopTrackingTouch(b: SeekBar) { commitFullScreenSeek(b) }
-            })
-            setOnKeyListener { _, key, event ->
-                val seekKey = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
-                if (seekKey && event.action == KeyEvent.ACTION_DOWN) {
-                    userSeeking = true
-                    false
-                } else if (seekKey && event.action == KeyEvent.ACTION_UP) {
-                    commitFullScreenSeek(this)
-                    true
-                } else false
-            }
-        }
-        times.addView(fullPos)
-        times.addView(fullSeek, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
-        times.addView(fullDur)
-        panel.addView(times, LinearLayout.LayoutParams(-1, dp(48)))
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        fun addVlcButton(icon: Int, description: String, action: () -> Unit): ImageButton {
-            return ImageButton(this).apply {
-                setImageResource(icon)
-                imageTintList = ColorStateList.valueOf(Color.WHITE)
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                contentDescription = description
-                isFocusable = true
-                isFocusableInTouchMode = false
-                isClickable = true
-                setPadding(dp(7), dp(7), dp(7), dp(7))
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
-                setOnFocusChangeListener { view, focused ->
-                    imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
-                    view.background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (focused) 0x33ffd329 else Color.TRANSPARENT)
-                        if (focused) setStroke(dp(2), 0xffffd329.toInt())
-                    }
-                }
-                setOnClickListener { action() }
-                row.addView(this, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
-                    marginStart = dp(4)
-                    marginEnd = dp(4)
-                })
-            }
-        }
-        addVlcButton(R.drawable.ic_player_ratio, "Zoom de imagen") {
-            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
-            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
-        }
-        addVlcButton(R.drawable.ic_player_rewind_10, "Retroceder diez segundos") {
-            runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
-        }
-        pauseControl = addVlcButton(R.drawable.ic_pause_player, "Pausar o reproducir") {
-            runKodi("Pausa") { KodiLib.player.togglePause() }
-        }
-        addVlcButton(R.drawable.ic_player_forward_10, "Adelantar diez segundos") {
-            runKodi("Adelantar") { KodiLib.player.seekBy(10) }
-        }
-        addVlcButton(R.drawable.ic_player_audiotrack, "Idioma y subtítulos") {
-            audioSubtitleDialog()
-        }
-        panel.addView(row, LinearLayout.LayoutParams(-1, dp(70)))
 
-        // Interfaz Segovia TV trasladada desde el reproductor VLC personalizado.
-        // Solo se reutiliza la presentación: Kodi continúa siendo el motor de video.
-        val segoviaHeader = LinearLayout(this).apply {
+        // HUD inspirado en player_hud.xml de VLC: cabecera arriba, tiempos y
+        // barra encima de los controles, y botones con su tamaño intrínseco.
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(28), dp(18), dp(28), dp(10))
+            setPadding(dp(24), dp(14), dp(72), dp(6))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0xdd080808.toInt(), 0x66080808, Color.TRANSPARENT)
@@ -429,13 +349,12 @@ class VideoPlayerActivity : Activity() {
         val brand = TextView(this).apply {
             text = "SEGOVIA TV"
             setTextColor(0xffffd329.toInt())
-            textSize = 22f
+            textSize = 21f
             letterSpacing = 0.08f
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-medium", android.graphics.Typeface.BOLD
-            )
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
-        segoviaHeader.addView(brand, LinearLayout.LayoutParams(-1, dp(34)))
+        header.addView(brand, LinearLayout.LayoutParams(-1, dp(30)))
+
         val seriesTitle = intent.getStringExtra("segovia_series_title")
             ?: intent.getStringExtra("series_title")
             ?: intent.getStringExtra("EXTRA_SEGOVIA_SERIE_NAME")
@@ -449,29 +368,34 @@ class VideoPlayerActivity : Activity() {
         val episodeNumber = intent.getIntExtra("segovia_episode",
             intent.getIntExtra("episode", intent.getIntExtra("EXTRA_SEGOVIA_EPISODE", 0)))
         val contentLine = TextView(this).apply {
-            text = if (seriesTitle.isNotBlank()) {
-                buildString {
-                    append(seriesTitle)
-                    if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
-                    if (episodeNumber > 0) append("  ·  CAPÍTULO ").append(episodeNumber)
-                    if (episodeNumber == 0 && movieTitle.isNotBlank()) append("  ·  ").append(movieTitle)
-                }
+            text = if (seriesTitle.isNotBlank()) buildString {
+                append(seriesTitle)
+                if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
+                if (episodeNumber > 0) append("  ·  CAPÍTULO ").append(episodeNumber)
+                if (episodeNumber == 0 && movieTitle.isNotBlank()) append("  ·  ").append(movieTitle)
             } else movieTitle
             setTextColor(0xffeeeeee.toInt())
-            textSize = 16f
+            textSize = 15f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        segoviaHeader.addView(contentLine, LinearLayout.LayoutParams(-1, dp(30)))
-        root.addView(segoviaHeader, FrameLayout.LayoutParams(-1, dp(86), Gravity.TOP))
+        header.addView(contentLine, LinearLayout.LayoutParams(-1, dp(26)))
+        root.addView(header, FrameLayout.LayoutParams(-1, dp(76), Gravity.TOP or Gravity.START))
 
-        // Playlist lateral: los extras son compatibles con los nombres que ya envía Segovia TV.
+        // El icono es el vector original ic_player_playqueue de VLC (28dp).
         val playlistTitles = intent.getStringArrayListExtra("segovia_direct_titles")
             ?: intent.getStringArrayListExtra("segovia_titles")
             ?: arrayListOf()
         val playlistUrls = intent.getStringArrayListExtra("segovia_direct_urls")
             ?: intent.getStringArrayListExtra("segovia_urls")
             ?: arrayListOf()
+        val isSeries = seriesTitle.isNotBlank() ||
+            intent.getStringExtra("content_type").equals("series", ignoreCase = true)
+        var currentPlaylistIndex = intent.getIntExtra("segovia_direct_start_index", 0)
+            .coerceAtLeast(0).coerceAtMost((playlistUrls.size - 1).coerceAtLeast(0))
+
+        var playlistPanel: LinearLayout? = null
+        var playlistToggle: ImageButton? = null
         if (playlistTitles.isNotEmpty()) {
             val playlist = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -488,33 +412,35 @@ class VideoPlayerActivity : Activity() {
             }
             val playlistBanner = android.widget.ImageView(this).apply {
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(0xff252a34.toInt()) }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(6).toFloat()
+                    setColor(0xff252a34.toInt())
+                }
             }
             playlistHeader.addView(playlistBanner, LinearLayout.LayoutParams(dp(112), dp(72)).apply {
                 marginEnd = dp(12)
             })
-            val playlistMetadata = LinearLayout(this).apply {
+            val metadata = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val playlistHeading = TextView(this).apply {
-                text = if (seriesTitle.isNotBlank()) seriesTitle else "LISTA DE REPRODUCCIÓN"
+            metadata.addView(TextView(this).apply {
+                text = seriesTitle.ifBlank { "LISTA DE REPRODUCCIÓN" }
                 setTextColor(Color.WHITE)
                 textSize = 18f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            playlistMetadata.addView(playlistHeading, LinearLayout.LayoutParams(-1, -2))
-            val seasonLabel = TextView(this).apply {
+            }, LinearLayout.LayoutParams(-1, -2))
+            metadata.addView(TextView(this).apply {
                 text = if (seasonNumber > 0) "TEMPORADA $seasonNumber" else "PELÍCULAS Y CAPÍTULOS"
                 setTextColor(0xffffd329.toInt())
                 textSize = 13f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-            playlistMetadata.addView(seasonLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-            playlistHeader.addView(playlistMetadata, LinearLayout.LayoutParams(0, -2, 1f))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+            playlistHeader.addView(metadata, LinearLayout.LayoutParams(0, -2, 1f))
             playlist.addView(playlistHeader, LinearLayout.LayoutParams(-1, dp(82)))
+
             val bannerUrl = intent.getStringExtra("segovia_banner_url")?.trim().orEmpty()
             if (bannerUrl.isNotBlank()) {
                 Thread {
@@ -530,20 +456,31 @@ class VideoPlayerActivity : Activity() {
                     }
                 }.start()
             }
-            val divider = View(this).apply { setBackgroundColor(0x55777777) }
-            playlist.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+
+            playlist.addView(View(this).apply { setBackgroundColor(0x55777777) },
+                LinearLayout.LayoutParams(-1, dp(1)))
             val listScroll = ScrollView(this).apply {
                 isFillViewport = false
                 isVerticalScrollBarEnabled = false
             }
             val listItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val selectedIndex = intent.getIntExtra("segovia_direct_start_index", 0)
-                .coerceIn(0, playlistTitles.lastIndex)
+            val episodeRows = mutableListOf<TextView>()
+            fun refreshEpisodeRows() {
+                episodeRows.forEachIndexed { index, row ->
+                    val selected = index == currentPlaylistIndex
+                    row.text = (if (selected) "▶  " else "     ") + playlistTitles[index]
+                    row.setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
+                    row.background = if (selected) GradientDrawable().apply {
+                        setColor(0x3322aaff)
+                        cornerRadius = dp(5).toFloat()
+                        setStroke(dp(1), 0x99ffd329.toInt())
+                    } else null
+                }
+            }
             playlistTitles.forEachIndexed { index, title ->
-                val selected = index == selectedIndex
                 val item = TextView(this).apply {
-                    text = (if (selected) "▶  " else "     ") + title
-                    setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
+                    text = title
+                    setTextColor(0xffeeeeee.toInt())
                     textSize = 14f
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -551,74 +488,247 @@ class VideoPlayerActivity : Activity() {
                     setPadding(dp(10), dp(7), dp(8), dp(7))
                     isFocusable = index < playlistUrls.size
                     isClickable = index < playlistUrls.size
-                    background = if (selected) GradientDrawable().apply {
-                        setColor(0x3322aaff)
-                        cornerRadius = dp(5).toFloat()
-                        setStroke(dp(1), 0x99ffd329.toInt())
-                    } else null
-                    if (index < playlistUrls.size) {
-                        setOnClickListener {
-                            val nextUri = runCatching { Uri.parse(playlistUrls[index]) }.getOrNull()
-                            if (nextUri != null) {
-                                runKodi("Cambiar capítulo") {
-                                    KodiLib.player.open(MediaItem.fromUri(nextUri))
-                                }
-                            }
+                    if (index < playlistUrls.size) setOnClickListener {
+                        currentPlaylistIndex = index
+                        refreshEpisodeRows()
+                        val nextUri = runCatching { Uri.parse(playlistUrls[index]) }.getOrNull()
+                        if (nextUri != null) runKodi("Cambiar capítulo") {
+                            KodiLib.player.open(MediaItem.fromUri(nextUri))
                         }
+                        showPlayerOverlay()
                     }
                 }
+                episodeRows.add(item)
                 listItems.addView(item, LinearLayout.LayoutParams(-1, dp(54)).apply {
                     bottomMargin = dp(4)
                 })
             }
+            refreshEpisodeRows()
             listScroll.addView(listItems)
             playlist.addView(listScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            val footer = TextView(this).apply {
+            playlist.addView(TextView(this).apply {
                 text = "SEGOVIA TV"
                 setTextColor(0xffffd329.toInt())
                 textSize = 13f
                 letterSpacing = 0.08f
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            }
-            playlist.addView(footer, LinearLayout.LayoutParams(-1, dp(30)))
-            // El panel comienza cerrado y se despliega desde el icono original de VLC.
+            }, LinearLayout.LayoutParams(-1, dp(30)))
+
             playlist.visibility = View.GONE
+            // Panel a la derecha, entre la cabecera y la zona inferior de controles.
             root.addView(playlist, FrameLayout.LayoutParams(dp(330), -1, Gravity.END).apply {
-                setMargins(0, dp(96), dp(18), dp(238))
+                setMargins(0, dp(82), dp(16), dp(112))
             })
-            val playlistToggle = ImageButton(this).apply {
+            playlistPanel = playlist
+
+            playlistToggle = ImageButton(this).apply {
                 setImageResource(R.drawable.ic_player_playqueue)
                 imageTintList = ColorStateList.valueOf(Color.WHITE)
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                scaleType = android.widget.ImageView.ScaleType.CENTER
                 contentDescription = "Mostrar u ocultar capítulos"
                 isFocusable = true
+                isFocusableInTouchMode = false
                 isClickable = true
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(0x66080808)
-                }
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                minimumWidth = 0
+                minimumHeight = 0
+                background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
                 setOnFocusChangeListener { view, focused ->
                     imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
                     view.background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
-                        setColor(if (focused) 0x33ffd329 else 0x66080808)
+                        setColor(if (focused) 0x33ffd329 else Color.TRANSPARENT)
                         if (focused) setStroke(dp(2), 0xffffd329.toInt())
                     }
                 }
                 setOnClickListener {
                     playlist.visibility = if (playlist.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    showPlayerOverlay()
                 }
             }
-            root.addView(playlistToggle, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, dp(18), dp(24), 0)
-            })
+            // VLC: wrap_content + padding 6dp, margen superior 8dp y final 16dp.
+            root.addView(playlistToggle, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { setMargins(0, dp(8), dp(16), 0) })
         }
 
-        root.addView(panel, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
+        val bottomHud = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(4), dp(24), dp(8))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xee080808.toInt(), 0x99080808.toInt(), Color.TRANSPARENT)
+            )
+        }
+        val timeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fullPos = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fullDur = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fullSeek = SeekBar(this).apply {
+            max = 1000
+            isFocusable = true
+            isFocusableInTouchMode = false
+            minimumHeight = dp(1)
+            progressTintList = ColorStateList.valueOf(0xffffd329.toInt())
+            thumbTintList = ColorStateList.valueOf(0xffffd329.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(0x66777777)
+            setOnFocusChangeListener { _, focused ->
+                val color = if (focused) 0xffffd329.toInt() else 0xff888888.toInt()
+                progressTintList = ColorStateList.valueOf(color)
+                thumbTintList = ColorStateList.valueOf(color)
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = Unit
+                override fun onStartTrackingTouch(bar: SeekBar) { userSeeking = true }
+                override fun onStopTrackingTouch(bar: SeekBar) { commitFullScreenSeek(bar) }
+            })
+            setOnKeyListener { _, key, event ->
+                val seekKey = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
+                if (seekKey && event.action == KeyEvent.ACTION_DOWN) {
+                    userSeeking = true
+                    false
+                } else if (seekKey && event.action == KeyEvent.ACTION_UP) {
+                    commitFullScreenSeek(this)
+                    true
+                } else false
+            }
+        }
+        timeRow.addView(fullPos)
+        timeRow.addView(fullSeek, LinearLayout.LayoutParams(0, dp(24), 1f).apply {
+            marginStart = dp(12)
+            marginEnd = dp(12)
+        })
+        timeRow.addView(fullDur)
+        bottomHud.addView(timeRow, LinearLayout.LayoutParams(-1, dp(24)))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, 0)
+        }
+        fun addVlcButton(
+            icon: Int,
+            sizeDp: Int,
+            description: String,
+            action: () -> Unit
+        ): ImageButton {
+            return ImageButton(this).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(Color.WHITE)
+                scaleType = android.widget.ImageView.ScaleType.CENTER
+                contentDescription = description
+                isFocusable = true
+                isFocusableInTouchMode = false
+                isClickable = true
+                minimumWidth = 0
+                minimumHeight = 0
+                setPadding(0, 0, 0, 0)
+                background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+                setOnFocusChangeListener { view, focused ->
+                    imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
+                    view.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (focused) 0x33ffd329.toInt() else Color.TRANSPARENT)
+                        if (focused) setStroke(dp(2), 0xffffd329.toInt())
+                    }
+                }
+                setOnClickListener {
+                    action()
+                    showPlayerOverlay()
+                }
+                controls.addView(this, LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
+            }
+        }
+        // Los extremos quedan separados; retroceso, pausa y avance se agrupan
+        // alrededor del centro como en el HUD original de VLC.
+        addVlcButton(R.drawable.ic_player_ratio, 32, "Zoom de imagen") {
+            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
+            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
+        }
+        controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
+            runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
+        }
+        pauseControl = addVlcButton(R.drawable.ic_pause_player, 48, "Pausar o reproducir") {
+            runKodi("Pausa") { KodiLib.player.togglePause() }
+        }
+        addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
+            runKodi("Adelantar") { KodiLib.player.seekBy(10) }
+        }
+        val hasNextEpisode = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
+        if (hasNextEpisode) {
+            addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
+                val nextIndex = currentPlaylistIndex + 1
+                val nextUri = runCatching { Uri.parse(playlistUrls[nextIndex]) }.getOrNull()
+                if (nextUri != null) {
+                    currentPlaylistIndex = nextIndex
+                    runKodi("Siguiente capítulo") {
+                        KodiLib.player.open(MediaItem.fromUri(nextUri))
+                    }
+                    playlistPanel?.let { panel ->
+                        (panel.getChildAt(2) as? ScrollView)?.let { scroll ->
+                            (scroll.getChildAt(0) as? LinearLayout)?.let { list ->
+                                for (i in 0 until list.childCount) {
+                                    val row = list.getChildAt(i) as? TextView ?: continue
+                                    val selected = i == currentPlaylistIndex
+                                    row.text = (if (selected) "▶  " else "     ") + playlistTitles[i]
+                                    row.setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        addVlcButton(R.drawable.ic_player_audiotrack, 32, "Idioma y subtítulos") {
+            audioSubtitleDialog()
+        }
+        bottomHud.addView(controls, LinearLayout.LayoutParams(-1, dp(52)))
+        root.addView(bottomHud, FrameLayout.LayoutParams(-1, dp(94), Gravity.BOTTOM))
+
         setContentView(root)
+        fullScreenRoot = root
+        fullScreenHeader = header
+        fullScreenControls = bottomHud
+        fullScreenPlaylistToggle = playlistToggle
+        fullScreenPlaylistPanel = playlistPanel
+
         refreshFullScreen()
         pauseControl.requestFocus()
+        showPlayerOverlay()
+    }
+
+    private fun showPlayerOverlay() {
+        if (!fullScreenPlayer) return
+        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle).forEach { view ->
+            view?.visibility = View.VISIBLE
+            view?.animate()?.cancel()
+            view?.animate()?.alpha(1f)?.setDuration(160)?.start()
+        }
+        overlayHandler.removeCallbacks(hidePlayerOverlayRunnable)
+        overlayHandler.postDelayed(hidePlayerOverlayRunnable, 5000L)
+    }
+
+    private fun hidePlayerOverlay() {
+        if (!fullScreenPlayer) return
+        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle).forEach { view ->
+            view?.animate()?.cancel()
+            view?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
+                view.visibility = View.GONE
+            }?.start()
+        }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -820,7 +930,13 @@ class VideoPlayerActivity : Activity() {
         }
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (fullScreenPlayer) showPlayerOverlay()
+    }
+
     override fun onDestroy() {
+        overlayHandler.removeCallbacks(hidePlayerOverlayRunnable)
         scope.cancel()
         if (engineStarted && isFinishing) runCatching { KodiLib.destroy() }
         super.onDestroy()
