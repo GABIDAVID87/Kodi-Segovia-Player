@@ -661,21 +661,31 @@ class VideoPlayerActivity : Activity() {
                 controls.addView(this, LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
             }
         }
-        // Los extremos quedan separados; retroceso, pausa y avance se agrupan
-        // alrededor del centro como en el HUD original de VLC.
-        addVlcButton(R.drawable.ic_player_ratio, 32, "Zoom de imagen") {
-            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
-            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
+        // Distribución tomada del player_hud.xml original de Stv-vlc:
+        // pistas/audio al extremo izquierdo; transporte agrupado en el centro;
+        // zoom (player_resize) al extremo derecho.
+        addVlcButton(R.drawable.ic_player_audiotrack, 32, "Idioma y subtítulos") {
+            audioSubtitleDialog()
         }
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
             runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply {
+                marginEnd = dp(8)
+                this@apply.layoutParams = this
+            }
         }
         pauseControl = addVlcButton(R.drawable.ic_pause_player, 48, "Pausar o reproducir") {
             runKodi("Pausa") { KodiLib.player.togglePause() }
         }
         addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
             runKodi("Adelantar") { KodiLib.player.seekBy(10) }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply {
+                marginStart = dp(8)
+                this@apply.layoutParams = this
+            }
         }
         val hasNextEpisode = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
         if (hasNextEpisode) {
@@ -703,8 +713,9 @@ class VideoPlayerActivity : Activity() {
             }
         }
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        addVlcButton(R.drawable.ic_player_audiotrack, 32, "Idioma y subtítulos") {
-            audioSubtitleDialog()
+        addVlcButton(R.drawable.ic_player_ratio, 32, "Zoom de imagen") {
+            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
+            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
         }
         bottomHud.addView(controls, LinearLayout.LayoutParams(-1, dp(52)))
         root.addView(bottomHud, FrameLayout.LayoutParams(-1, dp(94), Gravity.BOTTOM))
