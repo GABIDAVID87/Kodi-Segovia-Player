@@ -757,16 +757,20 @@ class SeriesScreen(
                             }
                         }
 
-                        // Crear playlist de hasta 6 capítulos desde el seleccionado.
+                        // Playlist de hasta 6 capítulos: incluye el capítulo anterior
+                        // cuando existe, el seleccionado y los siguientes.
                         val playlistUrls = ArrayList<String>()
                         val playlistTitles = ArrayList<String>()
                         val playlistPosters = ArrayList<String>()
+                        val playlistStartIndex = if (idx > 0) 1 else 0
                         var added = 0
 
                         for (season in serie.temporadas.sortedBy { it.numero }) {
                             if (season.numero < t.numero) continue
-                            val startIndex = if (season.numero == t.numero) idx else 0
-                            for (j in startIndex until season.capitulos.size) {
+                            val firstEpisodeIndex = if (season.numero == t.numero) {
+                                (idx - 1).coerceAtLeast(0)
+                            } else 0
+                            for (j in firstEpisodeIndex until season.capitulos.size) {
                                 if (added >= 6) break
                                 val episode = season.capitulos[j]
                                 val episodeTitle = cleanEpisodeTitle(episode)
@@ -787,7 +791,8 @@ class SeriesScreen(
                                 seriesTitle = serieTitle,
                                 season = t.numero,
                                 episode = numeroEpisodioMostrar(serie, t.numero, idx + 1, cap),
-                                bannerUrl = serie.bannerUrl
+                                bannerUrl = serie.bannerUrl,
+                                startIndex = playlistStartIndex
                             )
                         }
                     }
