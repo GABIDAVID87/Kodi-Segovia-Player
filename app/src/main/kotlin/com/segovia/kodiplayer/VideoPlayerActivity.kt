@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -129,6 +130,8 @@ class VideoPlayerActivity : Activity() {
         }
         seekBar = SeekBar(this).apply {
             max = 1000
+            isFocusable = true
+            isFocusableInTouchMode = false
             contentDescription = "Barra para adelantar o retroceder la película"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = Unit
@@ -263,12 +266,26 @@ class VideoPlayerActivity : Activity() {
         }
         content.addView(copy, copyParams)
 
+        // Resaltado visible para navegar con las flechas del control remoto.
+        applyTvFocus(playButton, 0xff1769aa.toInt())
+        applyTvFocus(pauseButton, 0xff333333.toInt())
+        applyTvFocus(backButton, 0xff333333.toInt())
+        applyTvFocus(forwardButton, 0xff333333.toInt())
+        applyTvFocus(content.getChildAt(content.childCount - 1) as Button, 0xff333333.toInt())
+        applyTvFocus(copy, 0xff333333.toInt())
+        applyTvFocus(urlInput, 0xff242424.toInt())
+        seekBar.setOnFocusChangeListener { focusedView, hasFocus ->
+            focusedView.background = focusOutline(hasFocus, Color.TRANSPARENT)
+        }
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             setBackgroundColor(Color.BLACK)
             addView(content)
         }
         setContentView(scroll)
+        playButton.requestFocus()
     }
 
     private fun updateSeekBar() {
@@ -347,7 +364,32 @@ class VideoPlayerActivity : Activity() {
     private fun action(label: String, click: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
+        isFocusable = true
+        isFocusableInTouchMode = false
         setOnClickListener { click() }
+    }
+
+    private fun applyTvFocus(view: View, normalColor: Int) {
+        view.isFocusable = true
+        view.isFocusableInTouchMode = false
+        view.background = focusOutline(false, normalColor)
+        view.setOnFocusChangeListener { focusedView, hasFocus ->
+            focusedView.background = focusOutline(hasFocus, normalColor)
+            if (focusedView is TextView) focusedView.setTextColor(Color.WHITE)
+        }
+    }
+
+    private fun focusOutline(focused: Boolean, normalColor: Int): GradientDrawable {
+        val density = resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 9f * density
+            setColor(if (focused) 0xff245b78.toInt() else normalColor)
+            setStroke(
+                if (focused) (3f * density).toInt() else (1f * density).toInt(),
+                if (focused) 0xffffd54f.toInt() else 0xff666666.toInt()
+            )
+        }
     }
 
     override fun onDestroy() {
