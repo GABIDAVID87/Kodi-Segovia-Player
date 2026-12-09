@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -38,6 +39,8 @@ class VideoPlayerActivity : Activity() {
     private lateinit var positionText: TextView
     private lateinit var durationText: TextView
     private var userSeeking = false
+    private var pendingSeekTargetMs: Long? = null
+    private var pendingSeekStartedAtMs = 0L
     private lateinit var video: KodiVideoView
     private var lastError = "Sin errores registrados."
     private var engineStarted = false
@@ -151,8 +154,13 @@ class VideoPlayerActivity : Activity() {
             setOnKeyListener { _, keyCode, event ->
                 val seekKey = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
                     keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-                if (seekKey && event.action == KeyEvent.ACTION_UP) {
+                if (seekKey && event.action == KeyEvent.ACTION_DOWN) {
+                    // Pause el refresco mientras se mueve la barra con el control remoto.
+                    userSeeking = true
+                    false
+                } else if (seekKey && event.action == KeyEvent.ACTION_UP) {
                     seekToBarPosition(this)
+                    userSeeking = false
                     true
                 } else {
                     false
@@ -300,8 +308,12 @@ class VideoPlayerActivity : Activity() {
     private fun seekToBarPosition(bar: SeekBar) {
         val duration = runCatching { KodiLib.player.currentState.durationMs }.getOrDefault(0L)
         if (duration > 0L) {
+            val target = (duration * bar.progress / 1000).coerceIn(0L, duration)
+            pendingSeekTargetMs = target
+            pendingSeekStartedAtMs = SystemClock.elapsedRealtime()
+            positionText.text = formatTime(target)
             runKodi("Buscar posición") {
-                KodiLib.player.seekTo(duration * bar.progress / 1000)
+                KodiLib.player.seekTo(target)
             }
         }
     }
@@ -312,11 +324,21 @@ class VideoPlayerActivity : Activity() {
             val playerState = KodiLib.player.currentState
             val position = playerState.currentPositionMs().coerceAtLeast(0L)
             val duration = playerState.durationMs.coerceAtLeast(0L)
-            positionText.text = formatTime(position)
+            val pendingTarget = pendingSeekTargetMs
+            val waitingForSeek = pendingTarget != null &&
+                kotlin.math.abs(position - pendingTarget) > 2500L &&
+                SystemClock.elapsedRealtime() - pendingSeekStartedAtMs < 10000L
+
+            if (pendingTarget != null && !waitingForSeek) {
+                pendingSeekTargetMs = null
+            }
+
+            val displayedPosition = if (waitingForSeek) pendingTarget!! else position
+            positionText.text = formatTime(displayedPosition)
             durationText.text = formatTime(duration)
             seekBar.isEnabled = duration > 0L
             seekBar.progress = if (duration > 0L) {
-                ((position.coerceAtMost(duration) * 1000L) / duration).toInt()
+                ((displayedPosition.coerceIn(0L, duration) * 1000L) / duration).toInt()
             } else {
                 0
             }
