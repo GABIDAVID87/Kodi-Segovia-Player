@@ -328,24 +328,7 @@ class VideoPlayerActivity : Activity() {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(0xee080808.toInt(), 0x99080808.toInt(), Color.TRANSPARENT))
         }
-        val heading = TextView(this).apply {
-            text = "SEGOVIA TV"
-            setTextColor(0xffffd329.toInt())
-            textSize = 23f
-            letterSpacing = 0.08f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        panel.addView(heading, LinearLayout.LayoutParams(-1, dp(38)))
-        val subtitle = TextView(this).apply {
-            val season = intent.getIntExtra("EXTRA_SEGOVIA_SEASON", 0)
-            val ep = intent.getIntExtra("EXTRA_SEGOVIA_EPISODE", 0)
-            text = if (season > 0 && ep > 0) "TEMPORADA " + season + "  ·  CAPÍTULO " + ep
-            else KodiLib.player.currentState.item?.title ?: "Reproduciendo"
-            setTextColor(0xffdddddd.toInt()); textSize = 14f
-        }
-        panel.addView(subtitle, LinearLayout.LayoutParams(-1, dp(28)))
-        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        // El encabezado SEGOVIA TV se muestra una sola vez, arriba del reproductor.\n        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         val times = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER_VERTICAL }
         fullPos = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
         fullDur = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
@@ -406,27 +389,27 @@ class VideoPlayerActivity : Activity() {
                     }
                 }
                 setOnClickListener { action() }
-                row.addView(this, LinearLayout.LayoutParams(dp(58), dp(58)).apply {
-                    marginStart = dp(12)
-                    marginEnd = dp(12)
+                row.addView(this, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
                 })
             }
         }
-        pauseControl = addVlcButton(R.drawable.ic_pause_player, "Pausar o reproducir") {
-            runKodi("Pausa") { KodiLib.player.togglePause() }
+        addVlcButton(R.drawable.ic_player_ratio, "Zoom de imagen") {
+            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
+            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
         }
         addVlcButton(R.drawable.ic_player_rewind_10, "Retroceder diez segundos") {
             runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
+        }
+        pauseControl = addVlcButton(R.drawable.ic_pause_player, "Pausar o reproducir") {
+            runKodi("Pausa") { KodiLib.player.togglePause() }
         }
         addVlcButton(R.drawable.ic_player_forward_10, "Adelantar diez segundos") {
             runKodi("Adelantar") { KodiLib.player.seekBy(10) }
         }
         addVlcButton(R.drawable.ic_player_audiotrack, "Idioma y subtítulos") {
             audioSubtitleDialog()
-        }
-        addVlcButton(R.drawable.ic_player_ratio, "Zoom de imagen") {
-            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
-            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
         }
         panel.addView(row, LinearLayout.LayoutParams(-1, dp(70)))
 
