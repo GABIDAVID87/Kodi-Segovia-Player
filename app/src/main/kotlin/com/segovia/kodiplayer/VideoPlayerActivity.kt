@@ -1095,7 +1095,7 @@ class VideoPlayerActivity : Activity() {
                 onError = { recordError("No se pudo abrir el contenido recibido: ${it.stackTraceToString()}") }
             ) {
                 runOnUiThread {
-                    status.text = "Reproduciendo: $title"
+                    setStatus("Reproduciendo: $title")
                     showFullScreen()
                     val rawPosition = intent.extras?.get("position")
                         ?: intent.extras?.get("segovia_start_position_ms")
