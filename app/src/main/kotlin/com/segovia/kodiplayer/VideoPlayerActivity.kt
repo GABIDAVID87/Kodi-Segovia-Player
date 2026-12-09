@@ -979,7 +979,7 @@ class VideoPlayerActivity : Activity() {
             Toast.makeText(this, "Chromecast necesita un enlace HTTP o HTTPS accesible desde la red", Toast.LENGTH_LONG).show()
             return
         }
-        val path = uri.lastPathSegment.orEmpty().lowercase()
+        val path = uri?.lastPathSegment.orEmpty().lowercase()
         val mime = when {
             path.endsWith(".m3u8") -> "application/x-mpegURL"
             path.endsWith(".mpd") -> "application/dash+xml"
