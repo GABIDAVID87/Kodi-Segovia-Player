@@ -668,24 +668,22 @@ class VideoPlayerActivity : Activity() {
             audioSubtitleDialog()
         }
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
+        val rewindButton = addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
             runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
-        }.apply {
-            (layoutParams as LinearLayout.LayoutParams).apply {
-                marginEnd = dp(8)
-                this@apply.layoutParams = this
-            }
+        }
+        (rewindButton.layoutParams as LinearLayout.LayoutParams).also {
+            it.marginEnd = dp(8)
+            rewindButton.layoutParams = it
         }
         pauseControl = addVlcButton(R.drawable.ic_pause_player, 48, "Pausar o reproducir") {
             runKodi("Pausa") { KodiLib.player.togglePause() }
         }
-        addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
+        val forwardButton = addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
             runKodi("Adelantar") { KodiLib.player.seekBy(10) }
-        }.apply {
-            (layoutParams as LinearLayout.LayoutParams).apply {
-                marginStart = dp(8)
-                this@apply.layoutParams = this
-            }
+        }
+        (forwardButton.layoutParams as LinearLayout.LayoutParams).also {
+            it.marginStart = dp(8)
+            forwardButton.layoutParams = it
         }
         val hasNextEpisode = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
         if (hasNextEpisode) {
