@@ -65,6 +65,7 @@ class VideoPlayerActivity : Activity() {
     private var fullScreenControls: View? = null
     private var fullScreenPlaylistToggle: View? = null
     private var fullScreenPlaylistPanel: View? = null
+    private var fullScreenContentTitle: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +95,7 @@ class VideoPlayerActivity : Activity() {
                     delay(250)
                 }
             }
+            openIncomingIntentIfPresent()
             scope.launch {
                 KodiLib.state.collect { engine ->
                     if (engine !is app.gyrolet.kodilib.EngineState.Ready) {
@@ -360,19 +362,32 @@ class VideoPlayerActivity : Activity() {
             ?: intent.getStringExtra("EXTRA_SEGOVIA_SERIE_NAME")
             ?: ""
         val movieTitle = intent.getStringExtra("title")
+            ?: intent.getStringExtra(Intent.EXTRA_TITLE)
             ?: intent.getStringExtra("content_title")
+            ?: intent.getStringExtra("item_title")
             ?: KodiLib.player.currentState.item?.title
             ?: "Reproduciendo"
-        val seasonNumber = intent.getIntExtra("segovia_season",
-            intent.getIntExtra("season", intent.getIntExtra("EXTRA_SEGOVIA_SEASON", 0)))
-        val episodeNumber = intent.getIntExtra("segovia_episode",
-            intent.getIntExtra("episode", intent.getIntExtra("EXTRA_SEGOVIA_EPISODE", 0)))
+        fun readNumber(vararg keys: String): Int {
+            for (key in keys) {
+                val value = intent.extras?.get(key)
+                val number = when (value) {
+                    is Int -> value
+                    is Long -> value.toInt()
+                    is String -> value.toIntOrNull()
+                    else -> null
+                }
+                if (number != null) return number
+            }
+            return 0
+        }
+        val seasonNumber = readNumber("segovia_season", "season", "EXTRA_SEGOVIA_SEASON")
+        val episodeNumber = readNumber("segovia_episode", "episode", "EXTRA_SEGOVIA_EPISODE")
         val contentLine = TextView(this).apply {
             text = if (seriesTitle.isNotBlank()) buildString {
                 append(seriesTitle)
                 if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
                 if (episodeNumber > 0) append("  ·  CAPÍTULO ").append(episodeNumber)
-                if (episodeNumber == 0 && movieTitle.isNotBlank()) append("  ·  ").append(movieTitle)
+                if (movieTitle.isNotBlank() && !movieTitle.equals(seriesTitle, true)) append("  ·  ").append(movieTitle)
             } else movieTitle
             setTextColor(0xffeeeeee.toInt())
             textSize = 15f
@@ -380,6 +395,7 @@ class VideoPlayerActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         header.addView(contentLine, LinearLayout.LayoutParams(-1, dp(26)))
+        fullScreenContentTitle = contentLine
         root.addView(header, FrameLayout.LayoutParams(-1, dp(76), Gravity.TOP or Gravity.START))
 
         // El icono es el vector original ic_player_playqueue de VLC (28dp).
@@ -874,6 +890,56 @@ class VideoPlayerActivity : Activity() {
             "%d:%02d:%02d".format(hours, minutes, seconds)
         } else {
             "%02d:%02d".format(minutes, seconds)
+        }
+    }
+
+    /**
+     * Acepta el contrato de reproducción que Segovia TV enviaba al VLC original.
+     * La URL llega como data y los metadatos/lista llegan como extras del Intent.
+     */
+    private fun openIncomingIntentIfPresent() {
+        val incomingUri = intent.data
+            ?: intent.getStringExtra("url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            ?: intent.getStringExtra("video_url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            ?: intent.getStringExtra("stream_url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            ?: return
+        if (incomingUri.scheme !in listOf("http", "https", "file", "content")) {
+            recordError("Enlace recibido con esquema no admitido: ${incomingUri.scheme}")
+            return
+        }
+        val title = intent.getStringExtra("title")
+            ?: intent.getStringExtra(Intent.EXTRA_TITLE)
+            ?: intent.getStringExtra("content_title")
+            ?: intent.getStringExtra("item_title")
+            ?: incomingUri.lastPathSegment
+            ?: "Reproduciendo"
+        urlInput.setText(incomingUri.toString())
+        status.text = "Abriendo contenido recibido de Segovia TV: $title"
+        try {
+            KodiLib.player.open(MediaItem.fromUri(incomingUri)).then(
+                onError = { recordError("No se pudo abrir el contenido recibido: ${it.stackTraceToString()}") }
+            ) {
+                runOnUiThread {
+                    status.text = "Reproduciendo: $title"
+                    showFullScreen()
+                    val rawPosition = intent.extras?.get("position")
+                        ?: intent.extras?.get("segovia_start_position_ms")
+                    val startMs = when (rawPosition) {
+                        is Long -> rawPosition
+                        is Int -> rawPosition.toLong()
+                        is String -> rawPosition.toLongOrNull() ?: 0L
+                        else -> 0L
+                    }
+                    if (startMs > 0L) {
+                        scope.launch {
+                            delay(1200)
+                            runCatching { KodiLib.player.seekTo(startMs) }
+                        }
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            recordError("Excepción al abrir el contenido recibido: ${t.stackTraceToString()}")
         }
     }
 
