@@ -23,7 +23,7 @@ class IncomingVideoActivity : Activity() {
                 runCatching { Uri.parse(it) }.getOrNull()
             }
 
-        if (uri == null) {
+        if (uri == null || uri.scheme !in listOf("content", "file", "http", "https")) {
             finish()
             return
         }
