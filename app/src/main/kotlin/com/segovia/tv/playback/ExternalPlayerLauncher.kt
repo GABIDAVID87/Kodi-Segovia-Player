@@ -168,6 +168,7 @@ class ExternalPlayerLauncher(private val activity: Activity) {
         season: Int? = null,
         episode: Int? = null,
         bannerUrl: String? = null,
+        startIndex: Int = 0,
         startPositionMs: Long = 0L
     ) {
 
@@ -227,13 +228,13 @@ class ExternalPlayerLauncher(private val activity: Activity) {
             return
         }
 
-        val startIndex = 0
+        val safeStartIndex = startIndex.coerceIn(0, directUrls.lastIndex)
 
         val firstUrl =
-            directUrls[startIndex]
+            directUrls[safeStartIndex]
 
         val firstTitle =
-            directTitles[startIndex]
+            directTitles[safeStartIndex]
 
         val intent =
             vlcPlayerIntent(
@@ -263,7 +264,7 @@ class ExternalPlayerLauncher(private val activity: Activity) {
 
                 putExtra(
                     EXTRA_SEGOVIA_START_INDEX,
-                    startIndex
+                    safeStartIndex
                 )
 
                 if (startPositionMs > 0L) {
