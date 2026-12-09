@@ -220,6 +220,12 @@ class VideoPlayerActivity : Activity() {
             setBackgroundColor(0xff242424.toInt())
         }
         content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(56)))
+        // Cuando Segovia TV abre el reproductor, no mostramos el campo de enlace:
+        // la pantalla debe quedar dedicada únicamente al video y sus controles.
+        if (intent.getBooleanExtra("from_external", false)) {
+            urlLabel.visibility = View.GONE
+            urlInput.visibility = View.GONE
+        }
 
         val playButton = action("▶  REPRODUCIR") { playUrl() }
         playButton.textSize = 17f
@@ -746,8 +752,20 @@ class VideoPlayerActivity : Activity() {
             it.marginStart = dp(8)
             forwardButton.layoutParams = it
         }
-        val hasNextEpisode = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
-        if (hasNextEpisode) {
+        val previousEpisodeButton = if (isSeries) {
+            addVlcButton(android.R.drawable.ic_media_previous, 32, "Capítulo anterior") {
+                if (currentPlaylistIndex > 0) {
+                    val previousIndex = currentPlaylistIndex - 1
+                    currentPlaylistIndex = previousIndex
+                    fullScreenContentTitle?.text = playlistTitles.getOrNull(previousIndex).orEmpty()
+                    runKodi("Capítulo anterior") {
+                        KodiLib.player.goTo(previousIndex)
+                    }
+                    updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
+                }
+            }.also { it.isEnabled = currentPlaylistIndex > 0 }
+        } else null
+        val nextEpisodeButton = if (isSeries) {
             addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
                 val nextIndex = currentPlaylistIndex + 1
                 currentPlaylistIndex = nextIndex
@@ -755,35 +773,13 @@ class VideoPlayerActivity : Activity() {
                 runKodi("Siguiente capítulo") {
                     KodiLib.player.goTo(nextIndex)
                 }
-                playlistPanel?.let { panel ->
-                    (panel.getChildAt(2) as? ScrollView)?.let { scroll ->
-                        (scroll.getChildAt(0) as? LinearLayout)?.let { list ->
-                            for (i in 0 until list.childCount) {
-                                val row = list.getChildAt(i) as? TextView ?: continue
-                                val selected = i == currentPlaylistIndex
-                                val prefix = if (selected) "▶  " else "   "
-                                val number = String.format(java.util.Locale.ROOT, "%02d", i + 1)
-                                val label = android.text.SpannableString(prefix + number + "   " + playlistTitles[i])
-                                label.setSpan(
-                                    android.text.style.RelativeSizeSpan(0.83f),
-                                    prefix.length,
-                                    prefix.length + number.length,
-                                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                                )
-                                label.setSpan(
-                                    android.text.style.ForegroundColorSpan(0xffffd700.toInt()),
-                                    prefix.length,
-                                    prefix.length + number.length,
-                                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                                )
-                                row.text = label
-                                row.setTextColor(if (selected || row.hasFocus()) 0xffffd700.toInt() else 0xffeeeeee.toInt())
-                            }
-                        }
-                    }
-                }
+                updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
             }
-        }
+        } else null
+        previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
+        nextEpisodeButton?.isEnabled = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
+        previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
+        nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         addVlcButton(R.drawable.ic_player_ratio, 32, "Zoom de imagen") {
             zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
@@ -802,6 +798,39 @@ class VideoPlayerActivity : Activity() {
         refreshFullScreen()
         pauseControl.requestFocus()
         showPlayerOverlay()
+    }
+
+    private fun updatePlaylistHighlight(
+        panel: LinearLayout?,
+        currentIndex: Int,
+        titles: List<String>
+    ) {
+        panel ?: return
+        (panel.getChildAt(2) as? ScrollView)?.let { scroll ->
+            (scroll.getChildAt(0) as? LinearLayout)?.let { list ->
+                for (i in 0 until list.childCount) {
+                    val row = list.getChildAt(i) as? TextView ?: continue
+                    val selected = i == currentIndex
+                    val prefix = if (selected) "▶  " else "   "
+                    val number = String.format(java.util.Locale.ROOT, "%02d", i + 1)
+                    val label = android.text.SpannableString(prefix + number + "   " + titles[i])
+                    label.setSpan(
+                        android.text.style.RelativeSizeSpan(0.83f),
+                        prefix.length,
+                        prefix.length + number.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    label.setSpan(
+                        android.text.style.ForegroundColorSpan(0xffffd700.toInt()),
+                        prefix.length,
+                        prefix.length + number.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    row.text = label
+                    row.setTextColor(if (selected || row.hasFocus()) 0xffffd700.toInt() else 0xffeeeeee.toInt())
+                }
+            }
+        }
     }
 
     private fun showPlayerOverlay() {
@@ -969,8 +998,6 @@ class VideoPlayerActivity : Activity() {
         val startIndex = intent.getIntExtra("segovia_direct_start_index", 0)
             .coerceIn(0, urls.lastIndex)
         val safeUrls = urls.map { it.trim() }
-        val startUri = Uri.parse(safeUrls[startIndex])
-        urlInput.setText(startUri.toString())
         status.text = "Cargando " + safeUrls.size + " capítulos en la playlist de Kodi…"
 
         val targets: List<MediaTarget> = safeUrls.map { MediaTarget.File(it) }
@@ -1034,7 +1061,6 @@ class VideoPlayerActivity : Activity() {
             ?: intent.getStringExtra("item_title")
             ?: incomingUri.lastPathSegment
             ?: "Reproduciendo"
-        urlInput.setText(incomingUri.toString())
         status.text = "Abriendo contenido recibido de Segovia TV: $title"
         try {
             KodiLib.player.open(MediaItem.fromUri(incomingUri)).then(
