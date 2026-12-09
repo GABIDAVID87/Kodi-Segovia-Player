@@ -75,6 +75,9 @@ class VideoPlayerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // La Activity se abre exclusivamente desde Segovia TV: no mostrar
         // la antigua pantalla manual para pegar enlaces de Google Drive.
+        // KodiVideoView debe existir antes de abrir el contenido: showFullScreen()
+        // lo incorpora a la vista de pantalla completa cuando Kodi confirma la apertura.
+        video = KodiVideoView(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(FrameLayout(this).apply { setBackgroundColor(Color.BLACK) })
         try {
             KodiLib.create(applicationContext)
