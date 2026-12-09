@@ -624,13 +624,9 @@ class VideoPlayerActivity : Activity() {
                 minimumWidth = 0
                 minimumHeight = 0
                 background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-                setOnFocusChangeListener { view, focused ->
+                // El foco resalta únicamente el dibujo; no dibuja un círculo alrededor del botón.
+                setOnFocusChangeListener { _, focused ->
                     imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
-                    view.background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (focused) 0x33ffd329 else Color.TRANSPARENT)
-                        if (focused) setStroke(dp(2), 0xffffd329.toInt())
-                    }
                 }
                 setOnClickListener {
                     val opening = playlist.visibility != View.VISIBLE
@@ -733,13 +729,9 @@ class VideoPlayerActivity : Activity() {
                 minimumHeight = 0
                 setPadding(0, 0, 0, 0)
                 background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-                setOnFocusChangeListener { view, focused ->
+                // El foco cambia el color del icono, sin círculo ni fondo amarillo.
+                setOnFocusChangeListener { _, focused ->
                     imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
-                    view.background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (focused) 0x33ffd329.toInt() else Color.TRANSPARENT)
-                        if (focused) setStroke(dp(2), 0xffffd329.toInt())
-                    }
                 }
                 setOnClickListener {
                     action()
