@@ -475,6 +475,7 @@ class MainActivity : AppCompatActivity() {
                 player.playM3U(
                     urls, titles, posters,
                     serie.titulo, season.numero, idx + 1, serie.bannerUrl,
+                    0,
                     item.progreso.toLong()
                 )
                 return
