@@ -408,16 +408,18 @@ class VideoPlayerActivity : Activity() {
         val playlistUrls = intent.getStringArrayListExtra("segovia_direct_urls")
             ?: intent.getStringArrayListExtra("segovia_urls")
             ?: arrayListOf()
-        val isSeries = seriesTitle.isNotBlank() ||
-            intent.getStringExtra("content_type").equals("series", ignoreCase = true)
+        // Igual que STV-VLC: solo una serie con varios capítulos tiene playlist.
+        val isSeries = (
+            intent.getStringExtra("content_type").equals("series", ignoreCase = true) ||
+                seriesTitle.isNotBlank()
+            ) && playlistUrls.size > 1 && playlistTitles.size > 1
         var currentPlaylistIndex = intent.getIntExtra("segovia_direct_start_index", 0)
             .coerceAtLeast(0).coerceAtMost((playlistUrls.size - 1).coerceAtLeast(0))
 
         var playlistPanel: LinearLayout? = null
         var playlistToggle: ImageButton? = null
-        // El acceso a la playlist debe estar siempre visible, incluso si la
-        // pantalla recibe un video sin lista de capítulos en los extras.
-        run {
+        // STV-VLC: el icono y el panel de playlist existen únicamente en series.
+        if (isSeries) {
             val playlist = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(18), dp(12), dp(14))
@@ -488,14 +490,36 @@ class VideoPlayerActivity : Activity() {
             val episodeRows = mutableListOf<TextView>()
             fun refreshEpisodeRows() {
                 episodeRows.forEachIndexed { index, row ->
-                    val selected = index == currentPlaylistIndex
-                    row.text = (if (selected) "▶  " else "     ") + playlistTitles[index]
-                    row.setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
-                    row.background = if (selected) GradientDrawable().apply {
-                        setColor(0x3322aaff)
-                        cornerRadius = dp(5).toFloat()
-                        setStroke(dp(1), 0x99ffd329.toInt())
-                    } else null
+                    val active = index == currentPlaylistIndex
+                    val number = String.format(java.util.Locale.ROOT, "%02d", index + 1)
+                    val title = playlistTitles[index]
+                    val prefix = if (active) "▶  " else "   "
+                    val text = android.text.SpannableString(prefix + number + "   " + title)
+                    val numberStart = prefix.length
+                    val titleStart = numberStart + number.length + 3
+                    text.setSpan(
+                        android.text.style.RelativeSizeSpan(0.83f),
+                        numberStart,
+                        numberStart + number.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    text.setSpan(
+                        android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                        numberStart,
+                        numberStart + number.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    text.setSpan(
+                        android.text.style.ForegroundColorSpan(0xffffd700.toInt()),
+                        numberStart,
+                        numberStart + number.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    row.text = text
+                    row.setTextColor(if (active) 0xffffd700.toInt() else 0xffeeeeee.toInt())
+                    // El capítulo activo queda dorado; el rectángulo solo aparece
+                    // cuando el mando realmente enfoca esta fila, como en STV-VLC.
+                    if (!row.hasFocus()) row.background = null
                 }
             }
             if (playlistTitles.isEmpty()) {
@@ -511,13 +535,32 @@ class VideoPlayerActivity : Activity() {
                 val item = TextView(this).apply {
                     text = title
                     setTextColor(0xffeeeeee.toInt())
-                    textSize = 14f
+                    textSize = 18f
+                    typeface = android.graphics.Typeface.create(
+                        "sans-serif",
+                        android.graphics.Typeface.NORMAL
+                    )
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(7), dp(8), dp(7))
+                    setPadding(dp(12), dp(9), dp(10), dp(9))
+                    minHeight = dp(56)
                     isFocusable = index < playlistUrls.size
+                    isFocusableInTouchMode = false
                     isClickable = index < playlistUrls.size
+                    background = null
+                    setOnFocusChangeListener { focusedView, focused ->
+                        focusedView.background = if (focused) GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(4).toFloat()
+                            setColor(0x22ffd700)
+                            setStroke(dp(2), 0xffffd700.toInt())
+                        } else null
+                        setTextColor(
+                            if (focused || index == currentPlaylistIndex) 0xffffd700.toInt()
+                            else 0xffeeeeee.toInt()
+                        )
+                    }
                     if (index < playlistUrls.size) setOnClickListener {
                         currentPlaylistIndex = index
                         refreshEpisodeRows()
@@ -529,8 +572,8 @@ class VideoPlayerActivity : Activity() {
                     }
                 }
                 episodeRows.add(item)
-                listItems.addView(item, LinearLayout.LayoutParams(-1, dp(54)).apply {
-                    bottomMargin = dp(4)
+                listItems.addView(item, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(3)
                 })
             }
             refreshEpisodeRows()
@@ -720,7 +763,7 @@ class VideoPlayerActivity : Activity() {
                                 val row = list.getChildAt(i) as? TextView ?: continue
                                 val selected = i == currentPlaylistIndex
                                 row.text = (if (selected) "▶  " else "     ") + playlistTitles[i]
-                                row.setTextColor(if (selected) 0xffffd329.toInt() else 0xffeeeeee.toInt())
+                                row.setTextColor(if (selected) 0xffffd700.toInt() else 0xffeeeeee.toInt())
                             }
                         }
                     }
