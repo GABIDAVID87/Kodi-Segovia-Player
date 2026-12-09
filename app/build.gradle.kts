@@ -47,4 +47,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.tvprovider:tvprovider:1.1.0")
     implementation("com.google.code.gson:gson:2.11.0")
+
+    // Google Cast: descubrimiento de Chromecast y reproducción remota.
+    implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
 }
