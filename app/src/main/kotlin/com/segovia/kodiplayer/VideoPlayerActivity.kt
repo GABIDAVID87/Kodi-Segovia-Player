@@ -708,6 +708,13 @@ class VideoPlayerActivity : Activity() {
                 val nextUri = runCatching { Uri.parse(playlistUrls[nextIndex]) }.getOrNull()
                 if (nextUri != null) {
                     currentPlaylistIndex = nextIndex
+                    fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: buildString {
+                            if (seriesTitle.isNotBlank()) append(seriesTitle)
+                            if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
+                            if (episodeNumber + nextIndex > 0) append("  ·  CAPÍTULO ").append(episodeNumber + nextIndex)
+                        }
                     runKodi("Siguiente capítulo") {
                         KodiLib.player.open(MediaItem.fromUri(nextUri))
                     }
