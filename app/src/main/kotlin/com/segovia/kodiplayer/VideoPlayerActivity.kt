@@ -752,7 +752,9 @@ class VideoPlayerActivity : Activity() {
             it.marginStart = dp(8)
             forwardButton.layoutParams = it
         }
-        val previousEpisodeButton = if (isSeries) {
+        var previousEpisodeButton: ImageButton? = null
+        var nextEpisodeButton: ImageButton? = null
+        previousEpisodeButton = if (isSeries) {
             addVlcButton(android.R.drawable.ic_media_previous, 32, "Capítulo anterior") {
                 if (currentPlaylistIndex > 0) {
                     val previousIndex = currentPlaylistIndex - 1
@@ -762,10 +764,14 @@ class VideoPlayerActivity : Activity() {
                         KodiLib.player.goTo(previousIndex)
                     }
                     updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
+                    previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
+                    nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
+                    previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
+                    nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
                 }
             }.also { it.isEnabled = currentPlaylistIndex > 0 }
         } else null
-        val nextEpisodeButton = if (isSeries) {
+        nextEpisodeButton = if (isSeries) {
             addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
                 val nextIndex = currentPlaylistIndex + 1
                 currentPlaylistIndex = nextIndex
@@ -774,6 +780,10 @@ class VideoPlayerActivity : Activity() {
                     KodiLib.player.goTo(nextIndex)
                 }
                 updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
+                previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
+                nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
+                previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
+                nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
             }
         } else null
         previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
