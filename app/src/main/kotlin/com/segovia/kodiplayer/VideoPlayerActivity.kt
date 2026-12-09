@@ -6,6 +6,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
+import android.app.AlertDialog
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -44,6 +46,12 @@ class VideoPlayerActivity : Activity() {
     private lateinit var video: KodiVideoView
     private var lastError = "Sin errores registrados."
     private var engineStarted = false
+    private var fullScreenPlayer = false
+    private lateinit var fullSeek: SeekBar
+    private lateinit var fullPos: TextView
+    private lateinit var fullDur: TextView
+    private lateinit var pauseControl: TextView
+    private var zoomLevel = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +77,7 @@ class VideoPlayerActivity : Activity() {
             scope.launch {
                 while (true) {
                     updateSeekBar()
+                    if (fullScreenPlayer) refreshFullScreen()
                     delay(250)
                 }
             }
@@ -305,6 +314,119 @@ class VideoPlayerActivity : Activity() {
         playButton.requestFocus()
     }
 
+
+    private fun showFullScreen() {
+        fullScreenPlayer = true
+        window.decorView.systemUiVisibility = 5894 or 1024 or 512 or 4096
+        (video.parent as? ViewGroup)?.removeView(video)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        root.addView(video, FrameLayout.LayoutParams(-1, -1))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xee080808.toInt(), 0x99080808.toInt(), Color.TRANSPARENT))
+        }
+        val heading = TextView(this).apply {
+            text = intent.getStringExtra("EXTRA_SEGOVIA_SERIE_NAME") ?: "SEGOVIA TV"
+            setTextColor(Color.WHITE); textSize = 21f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 1)
+        }
+        panel.addView(heading, LinearLayout.LayoutParams(-1, dp(36)))
+        val subtitle = TextView(this).apply {
+            val season = intent.getIntExtra("EXTRA_SEGOVIA_SEASON", 0)
+            val ep = intent.getIntExtra("EXTRA_SEGOVIA_EPISODE", 0)
+            text = if (season > 0 && ep > 0) "TEMPORADA " + season + "  ·  CAPÍTULO " + ep
+            else KodiLib.player.currentState.item?.title ?: "Reproduciendo"
+            setTextColor(0xffdddddd.toInt()); textSize = 14f
+        }
+        panel.addView(subtitle, LinearLayout.LayoutParams(-1, dp(28)))
+        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val times = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER_VERTICAL }
+        fullPos = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
+        fullDur = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
+        fullSeek = SeekBar(this).apply {
+            max = 1000; progressTintList = ColorStateList.valueOf(0xffffd329.toInt())
+            thumbTintList = ColorStateList.valueOf(0xffffd329.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(0x66777777)
+            isFocusable = true
+            setOnFocusChangeListener { _, focus ->
+                val c = if (focus) 0xffffd329.toInt() else 0xff888888.toInt()
+                progressTintList = ColorStateList.valueOf(c); thumbTintList = ColorStateList.valueOf(c)
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) {}
+                override fun onStartTrackingTouch(b: SeekBar) { userSeeking = true }
+                override fun onStopTrackingTouch(b: SeekBar) {
+                    userSeeking = false
+                    val d = KodiLib.player.currentState.durationMs
+                    if (d > 0) runKodi("Buscar") { KodiLib.player.seekTo(d * b.progress / 1000) }
+                }
+            })
+        }
+        times.addView(fullPos)
+        times.addView(fullSeek, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
+        times.addView(fullDur)
+        panel.addView(times, LinearLayout.LayoutParams(-1, dp(48)))
+        val row = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER }
+        fun addButton(label: String, action: () -> Unit): TextView {
+            val b = modernButton(label, action)
+            row.addView(b, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+            return b
+        }
+        pauseControl = addButton("Ⅱ") { runKodi("Pausa") { KodiLib.player.togglePause() } }
+        addButton("−10") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } }
+        addButton("+10") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } }
+        addButton("AUDIO") { audioSubtitleDialog() }
+        addButton("ZOOM") { zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1; runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) } }
+        panel.addView(row, LinearLayout.LayoutParams(-1, dp(66)))
+        root.addView(panel, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
+        setContentView(root)
+        refreshFullScreen()
+        pauseControl.requestFocus()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun modernButton(label: String, action: () -> Unit) = TextView(this).apply {
+        text = label; gravity = Gravity.CENTER; textSize = 16f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", 1)
+        setTextColor(0xffeeeeee.toInt()); isFocusable = true; isFocusableInTouchMode = false
+        fun paint(f: Boolean) {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(if (f) 0xffffd329.toInt() else 0x665b5b5b)
+                setStroke(dp(if (f) 2 else 1), if (f) 0xffffe36b.toInt() else 0x55777777)
+            }
+            setTextColor(if (f) 0xff171717.toInt() else 0xffeeeeee.toInt())
+        }
+        paint(false)
+        setOnFocusChangeListener { _, f -> paint(f) }
+        setOnClickListener { action() }
+    }
+
+    private fun refreshFullScreen() {
+        if (!fullScreenPlayer || !::fullSeek.isInitialized) return
+        val st = KodiLib.player.currentState
+        val d = st.durationMs.coerceAtLeast(0)
+        val p = st.currentPositionMs().coerceAtLeast(0)
+        fullPos.text = formatTime(p); fullDur.text = formatTime(d)
+        if (!userSeeking && d > 0) fullSeek.progress = (p.coerceAtMost(d) * 1000 / d).toInt()
+        pauseControl.text = if (st.isPaused) "▶" else "Ⅱ"
+    }
+
+    private fun audioSubtitleDialog() {
+        val st = KodiLib.player.currentState
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        st.audioStreams.forEach { a -> items.add(("Audio: " + (a.name.ifBlank { a.language.ifBlank { "Pista " + a.index } })) to { runKodi("Audio") { KodiLib.player.selectAudioStream(a.index) } }) }
+        items.add((if (st.subtitlesEnabled) "Desactivar subtítulos" else "Activar subtítulos") to { runKodi("Subtítulos") { KodiLib.player.setSubtitlesEnabled(!st.subtitlesEnabled) } })
+        st.subtitles.forEach { a -> items.add(("Subtítulo: " + (a.name.ifBlank { a.language.ifBlank { "Pista " + a.index } })) to { runKodi("Subtítulo") { KodiLib.player.selectSubtitle(a.index, true) } }) }
+        if (items.isEmpty()) { Toast.makeText(this, "No hay pistas informadas todavía", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("Idioma y subtítulos")
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
     private fun seekToBarPosition(bar: SeekBar) {
         val duration = runCatching { KodiLib.player.currentState.durationMs }.getOrDefault(0L)
         if (duration > 0L) {
@@ -377,7 +499,7 @@ class VideoPlayerActivity : Activity() {
             status.text = "Enviando enlace al motor Kodi…"
             KodiLib.player.open(MediaItem.fromUri(uri)).then(
                 onError = { recordError("Fallo al abrir URL: ${it.stackTraceToString()}") }
-            ) { status.text = "Solicitud de reproducción enviada." }
+            ) { status.text = "Solicitud de reproducción enviada."; runOnUiThread { showFullScreen() } }
         } catch (t: Throwable) {
             recordError("Excepción al iniciar reproducción: ${t.stackTraceToString()}")
         }
