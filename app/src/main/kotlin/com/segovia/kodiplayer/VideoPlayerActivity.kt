@@ -73,21 +73,23 @@ class VideoPlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        buildScreen()
+        // La Activity se abre exclusivamente desde Segovia TV: no mostrar
+        // la antigua pantalla manual para pegar enlaces de Google Drive.
+        setContentView(FrameLayout(this).apply { setBackgroundColor(Color.BLACK) })
         try {
             KodiLib.create(applicationContext)
             engineStarted = true
-            status.text = "Iniciando motor Kodi…"
+            setStatus("Iniciando motor Kodi…")
             scope.launch {
                 KodiLib.player.state.collect { state ->
                     val item = state.item?.title?.ifBlank { state.item?.label.orEmpty() }.orEmpty()
-                    status.text = buildString {
+                    setStatus(buildString {
                         append("Estado: ").append(state.status)
                         if (item.isNotBlank()) append("\nArchivo: ").append(item)
                         append("\nPosición: ").append(state.currentPositionMs() / 1000).append(" s")
                         append(" / ").append(state.durationMs / 1000).append(" s")
                         state.error?.let { append("\nError Kodi: ").append(it) }
-                    }
+                    })
                     state.error?.let { recordError("Kodi player: $it") }
                 }
             }
@@ -106,9 +108,9 @@ class VideoPlayerActivity : Activity() {
                             is app.gyrolet.kodilib.EngineState.Failed -> engine.message
                             else -> engine.toString()
                         }
-                        status.text = "Motor: $message"
+                        setStatus("Motor: $message")
                     } else {
-                        status.text = "Motor Kodi listo. Pegá el enlace para reproducir."
+                        setStatus("Motor Kodi listo.")
                     }
                 }
             }
@@ -741,23 +743,6 @@ class VideoPlayerActivity : Activity() {
             audioSubtitleDialog()
         }
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val rewindButton = addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
-            runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
-        }
-        (rewindButton.layoutParams as LinearLayout.LayoutParams).also {
-            it.marginEnd = dp(8)
-            rewindButton.layoutParams = it
-        }
-        pauseControl = addVlcButton(R.drawable.ic_pause_player, 48, "Pausar o reproducir") {
-            runKodi("Pausa") { KodiLib.player.togglePause() }
-        }
-        val forwardButton = addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
-            runKodi("Adelantar") { KodiLib.player.seekBy(10) }
-        }
-        (forwardButton.layoutParams as LinearLayout.LayoutParams).also {
-            it.marginStart = dp(8)
-            forwardButton.layoutParams = it
-        }
         previousEpisodeButton = if (isSeries) {
             addVlcButton(android.R.drawable.ic_media_previous, 32, "Capítulo anterior") {
                 if (currentPlaylistIndex > 0) {
@@ -775,16 +760,24 @@ class VideoPlayerActivity : Activity() {
                 }
             }.also { it.isEnabled = currentPlaylistIndex > 0 }
         } else null
-        nextEpisodeButton = if (isSeries) {
-            addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
-                val nextIndex = currentPlaylistIndex + 1
-                currentPlaylistIndex = nextIndex
-                fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex).orEmpty()
-                runKodi("Siguiente capítulo") {
-                    KodiLib.player.goTo(nextIndex)
-                }
-                updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
-                previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
+        val rewindButton = addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
+            runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
+        }
+        (rewindButton.layoutParams as LinearLayout.LayoutParams).also {
+            it.marginEnd = dp(8)
+            rewindButton.layoutParams = it
+        }
+        pauseControl = addVlcButton(R.drawable.ic_pause_player, 48, "Pausar o reproducir") {
+            runKodi("Pausa") { KodiLib.player.togglePause() }
+        }
+        val forwardButton = addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
+            runKodi("Adelantar") { KodiLib.player.seekBy(10) }
+        }
+        (forwardButton.layoutParams as LinearLayout.LayoutParams).also {
+            it.marginStart = dp(8)
+            forwardButton.layoutParams = it
+        }
+        previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
                 nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
                 previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
                 nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
@@ -794,7 +787,16 @@ class VideoPlayerActivity : Activity() {
         nextEpisodeButton?.isEnabled = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
         previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
         nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
-        controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        nextEpisodeButton = if (isSeries) {
+            addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
+                val nextIndex = currentPlaylistIndex + 1
+                currentPlaylistIndex = nextIndex
+                fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex).orEmpty()
+                runKodi("Siguiente capítulo") {
+                    KodiLib.player.goTo(nextIndex)
+                }
+                updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
+                controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         addVlcButton(R.drawable.ic_player_ratio, 32, "Zoom de imagen") {
             zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
             runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
@@ -1012,7 +1014,7 @@ class VideoPlayerActivity : Activity() {
         val startIndex = intent.getIntExtra("segovia_direct_start_index", 0)
             .coerceIn(0, urls.lastIndex)
         val safeUrls = urls.map { it.trim() }
-        status.text = "Cargando " + safeUrls.size + " capítulos en la playlist de Kodi…"
+        setStatus("Cargando " + safeUrls.size + " capítulos en la playlist de Kodi…")
 
         val targets: List<MediaTarget> = safeUrls.map { MediaTarget.File(it) }
         KodiLib.playlist.clear(KodiPlaylist.VIDEO).then(
@@ -1029,7 +1031,7 @@ class VideoPlayerActivity : Activity() {
                     runOnUiThread {
                         val title = intent.getStringArrayListExtra("segovia_direct_titles")
                             ?.getOrNull(startIndex).orEmpty()
-                        status.text = "Reproduciendo: " + title
+                        setStatus("Reproduciendo: " + title)
                         showFullScreen()
                         val rawPosition = intent.extras?.get("position")
                             ?: intent.extras?.get("segovia_start_position_ms")
@@ -1075,7 +1077,7 @@ class VideoPlayerActivity : Activity() {
             ?: intent.getStringExtra("item_title")
             ?: incomingUri.lastPathSegment
             ?: "Reproduciendo"
-        status.text = "Abriendo contenido recibido de Segovia TV: $title"
+        setStatus("Abriendo contenido recibido de Segovia TV: $title")
         try {
             KodiLib.player.open(MediaItem.fromUri(incomingUri)).then(
                 onError = { recordError("No se pudo abrir el contenido recibido: ${it.stackTraceToString()}") }
@@ -1119,10 +1121,10 @@ class VideoPlayerActivity : Activity() {
             return
         }
         try {
-            status.text = "Enviando enlace al motor Kodi…"
+            setStatus("Enviando enlace al motor Kodi…")
             KodiLib.player.open(MediaItem.fromUri(uri)).then(
                 onError = { recordError("Fallo al abrir URL: ${it.stackTraceToString()}") }
-            ) { status.text = "Solicitud de reproducción enviada."; runOnUiThread { showFullScreen() } }
+            ) { setStatus("Solicitud de reproducción enviada."); runOnUiThread { showFullScreen() } }
         } catch (t: Throwable) {
             recordError("Excepción al iniciar reproducción: ${t.stackTraceToString()}")
         }
@@ -1131,18 +1133,22 @@ class VideoPlayerActivity : Activity() {
     private fun runKodi(label: String, operation: () -> app.gyrolet.kodilib.KodiCall<*>) {
         try {
             operation().then(onError = { recordError("$label: ${it.stackTraceToString()}") }) {
-                status.text = "$label: comando enviado al motor."
+                setStatus("$label: comando enviado al motor.")
             }
         } catch (t: Throwable) {
             recordError("$label: ${t.stackTraceToString()}")
         }
     }
 
+    private fun setStatus(message: String) {
+        if (::status.isInitialized) status.text = message
+    }
+
     private fun recordError(message: String) {
         lastError = "${java.time.LocalDateTime.now()}\n$message\n\n$lastError".take(12000)
         runOnUiThread {
-            errorLog.text = lastError
-            status.text = "Se registró un error. Podés copiarlo."
+            if (::errorLog.isInitialized) errorLog.text = lastError
+            setStatus("Se registró un error. Podés copiarlo.")
         }
     }
 
