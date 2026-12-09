@@ -19,6 +19,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -50,7 +51,7 @@ class VideoPlayerActivity : Activity() {
     private lateinit var fullSeek: SeekBar
     private lateinit var fullPos: TextView
     private lateinit var fullDur: TextView
-    private lateinit var pauseControl: TextView
+    private lateinit var pauseControl: ImageButton
     private var zoomLevel = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -381,23 +382,53 @@ class VideoPlayerActivity : Activity() {
         times.addView(fullSeek, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
         times.addView(fullDur)
         panel.addView(times, LinearLayout.LayoutParams(-1, dp(48)))
-        val row = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER }
-        fun addButton(label: String, description: String, action: () -> Unit): TextView {
-            val b = modernButton(label, description, action)
-            row.addView(b, LinearLayout.LayoutParams(dp(50), dp(50)).apply {
-                marginStart = dp(11); marginEnd = dp(11)
-            })
-            return b
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-        pauseControl = addButton("Ⅱ", "Pausar o reproducir") { runKodi("Pausa") { KodiLib.player.togglePause() } }
-        addButton("↶ 10", "Retroceder diez segundos") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } }
-        addButton("10 ↷", "Adelantar diez segundos") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } }
-        addButton("♫", "Idioma y subtítulos") { audioSubtitleDialog() }
-        addButton("▣", "Zoom de imagen") {
+        fun addVlcButton(icon: Int, description: String, action: () -> Unit): ImageButton {
+            return ImageButton(this).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(Color.WHITE)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                contentDescription = description
+                isFocusable = true
+                isFocusableInTouchMode = false
+                isClickable = true
+                setPadding(dp(7), dp(7), dp(7), dp(7))
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
+                setOnFocusChangeListener { view, focused ->
+                    imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
+                    view.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (focused) 0x33ffd329 else Color.TRANSPARENT)
+                        if (focused) setStroke(dp(2), 0xffffd329.toInt())
+                    }
+                }
+                setOnClickListener { action() }
+                row.addView(this, LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(12)
+                })
+            }
+        }
+        pauseControl = addVlcButton(R.drawable.ic_pause_player, "Pausar o reproducir") {
+            runKodi("Pausa") { KodiLib.player.togglePause() }
+        }
+        addVlcButton(R.drawable.ic_player_rewind_10, "Retroceder diez segundos") {
+            runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
+        }
+        addVlcButton(R.drawable.ic_player_forward_10, "Adelantar diez segundos") {
+            runKodi("Adelantar") { KodiLib.player.seekBy(10) }
+        }
+        addVlcButton(R.drawable.ic_player_audiotrack, "Idioma y subtítulos") {
+            audioSubtitleDialog()
+        }
+        addVlcButton(R.drawable.ic_player_ratio, "Zoom de imagen") {
             zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
             runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
         }
-        panel.addView(row, LinearLayout.LayoutParams(-1, dp(66)))
+        panel.addView(row, LinearLayout.LayoutParams(-1, dp(70)))
 
         // Interfaz Segovia TV trasladada desde el reproductor VLC personalizado.
         // Solo se reutiliza la presentación: Kodi continúa siendo el motor de video.
@@ -600,7 +631,7 @@ class VideoPlayerActivity : Activity() {
         fullPos.text = formatTime(shown)
         fullDur.text = formatTime(d)
         if (!userSeeking && d > 0) fullSeek.progress = (shown.coerceIn(0L, d) * 1000L / d).toInt()
-        pauseControl.text = if (st.isPaused) "▶" else "Ⅱ"
+        pauseControl.setImageResource(if (st.isPaused) R.drawable.ic_play_player else R.drawable.ic_pause_player)
     }
 
     private fun audioSubtitleDialog() {
