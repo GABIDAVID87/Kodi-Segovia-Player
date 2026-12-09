@@ -743,6 +743,7 @@ class VideoPlayerActivity : Activity() {
             audioSubtitleDialog()
         }
         controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        // Capítulo anterior queda a la izquierda del grupo de salto de 10 segundos.
         previousEpisodeButton = if (isSeries) {
             addVlcButton(android.R.drawable.ic_media_previous, 32, "Capítulo anterior") {
                 if (currentPlaylistIndex > 0) {
@@ -760,6 +761,7 @@ class VideoPlayerActivity : Activity() {
                 }
             }.also { it.isEnabled = currentPlaylistIndex > 0 }
         } else null
+
         val rewindButton = addVlcButton(R.drawable.ic_player_rewind_10, 32, "Retroceder diez segundos") {
             runKodi("Retroceder") { KodiLib.player.seekBy(-10) }
         }
@@ -767,9 +769,11 @@ class VideoPlayerActivity : Activity() {
             it.marginEnd = dp(8)
             rewindButton.layoutParams = it
         }
+
         pauseControl = addVlcButton(R.drawable.ic_pause_player, 48, "Pausar o reproducir") {
             runKodi("Pausa") { KodiLib.player.togglePause() }
         }
+
         val forwardButton = addVlcButton(R.drawable.ic_player_forward_10, 32, "Adelantar diez segundos") {
             runKodi("Adelantar") { KodiLib.player.seekBy(10) }
         }
@@ -777,26 +781,31 @@ class VideoPlayerActivity : Activity() {
             it.marginStart = dp(8)
             forwardButton.layoutParams = it
         }
-        previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
-                nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
-                previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
-                nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
+
+        // Siguiente capítulo queda a la derecha del grupo de salto de 10 segundos.
+        nextEpisodeButton = if (isSeries) {
+            addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
+                val nextIndex = currentPlaylistIndex + 1
+                if (nextIndex < playlistUrls.size) {
+                    currentPlaylistIndex = nextIndex
+                    fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex).orEmpty()
+                    runKodi("Siguiente capítulo") {
+                        KodiLib.player.goTo(nextIndex)
+                    }
+                    updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
+                    previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
+                    nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
+                    previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
+                    nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
+                }
             }
         } else null
+
         previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
         nextEpisodeButton?.isEnabled = isSeries && currentPlaylistIndex + 1 < playlistUrls.size
         previousEpisodeButton?.alpha = if (previousEpisodeButton?.isEnabled == true) 1f else 0.35f
         nextEpisodeButton?.alpha = if (nextEpisodeButton?.isEnabled == true) 1f else 0.35f
-        nextEpisodeButton = if (isSeries) {
-            addVlcButton(android.R.drawable.ic_media_next, 32, "Siguiente capítulo") {
-                val nextIndex = currentPlaylistIndex + 1
-                currentPlaylistIndex = nextIndex
-                fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex).orEmpty()
-                runKodi("Siguiente capítulo") {
-                    KodiLib.player.goTo(nextIndex)
-                }
-                updatePlaylistHighlight(playlistPanel, currentPlaylistIndex, playlistTitles)
-                controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         addVlcButton(R.drawable.ic_player_ratio, 32, "Zoom de imagen") {
             zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
             runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
