@@ -442,7 +442,7 @@ class VideoPlayerActivity : Activity() {
             minimumHeight = dp(44)
             setOnFocusChangeListener { _, focused -> alpha = if (focused) 1f else 0.92f }
         }
-        runCatching { CastButtonFactory.setUpMediaRouteButton(applicationContext, castButton) }
+        runCatching { CastButtonFactory.setUpMediaRouteButton(this@VideoPlayerActivity, castButton) }
             .onFailure { recordError("No se pudo preparar el botón Google Cast: ${it.message}") }
         topRightActions.addView(castButton, LinearLayout.LayoutParams(dp(44), dp(44)))
         fullScreenCastButton = castButton
