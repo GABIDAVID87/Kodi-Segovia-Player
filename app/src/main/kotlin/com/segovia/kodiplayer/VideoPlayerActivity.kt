@@ -1,5 +1,6 @@
 package com.segovia.kodiplayer
 
+import android.content.Intent
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
