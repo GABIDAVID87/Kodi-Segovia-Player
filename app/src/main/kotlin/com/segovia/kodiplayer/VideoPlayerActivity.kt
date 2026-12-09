@@ -346,40 +346,55 @@ class VideoPlayerActivity : Activity() {
         fullPos = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
         fullDur = TextView(this).apply { setTextColor(Color.WHITE); textSize = 13f }
         fullSeek = SeekBar(this).apply {
-            max = 1000; progressTintList = ColorStateList.valueOf(0xffffd329.toInt())
+            max = 1000
+            isFocusable = true
+            isFocusableInTouchMode = false
+            minimumHeight = dp(24)
+            progressTintList = ColorStateList.valueOf(0xffffd329.toInt())
             thumbTintList = ColorStateList.valueOf(0xffffd329.toInt())
             progressBackgroundTintList = ColorStateList.valueOf(0x66777777)
-            isFocusable = true
             setOnFocusChangeListener { _, focus ->
                 val c = if (focus) 0xffffd329.toInt() else 0xff888888.toInt()
-                progressTintList = ColorStateList.valueOf(c); thumbTintList = ColorStateList.valueOf(c)
+                progressTintList = ColorStateList.valueOf(c)
+                thumbTintList = ColorStateList.valueOf(c)
             }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) {}
+                override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) = Unit
                 override fun onStartTrackingTouch(b: SeekBar) { userSeeking = true }
-                override fun onStopTrackingTouch(b: SeekBar) {
-                    userSeeking = false
-                    val d = KodiLib.player.currentState.durationMs
-                    if (d > 0) runKodi("Buscar") { KodiLib.player.seekTo(d * b.progress / 1000) }
-                }
+                override fun onStopTrackingTouch(b: SeekBar) { commitFullScreenSeek(b) }
             })
+            setOnKeyListener { _, key, event ->
+                val seekKey = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
+                if (seekKey && event.action == KeyEvent.ACTION_DOWN) {
+                    userSeeking = true
+                    false
+                } else if (seekKey && event.action == KeyEvent.ACTION_UP) {
+                    commitFullScreenSeek(this)
+                    true
+                } else false
+            }
         }
         times.addView(fullPos)
         times.addView(fullSeek, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
         times.addView(fullDur)
         panel.addView(times, LinearLayout.LayoutParams(-1, dp(48)))
         val row = LinearLayout(this).apply { orientation = 0; gravity = Gravity.CENTER }
-        fun addButton(label: String, action: () -> Unit): TextView {
-            val b = modernButton(label, action)
-            row.addView(b, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+        fun addButton(label: String, description: String, action: () -> Unit): TextView {
+            val b = modernButton(label, description, action)
+            row.addView(b, LinearLayout.LayoutParams(dp(50), dp(50)).apply {
+                marginStart = dp(11); marginEnd = dp(11)
+            })
             return b
         }
-        pauseControl = addButton("Ⅱ") { runKodi("Pausa") { KodiLib.player.togglePause() } }
-        addButton("−10") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } }
-        addButton("+10") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } }
-        addButton("AUDIO") { audioSubtitleDialog() }
-        addButton("ZOOM") { zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1; runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) } }
-        panel.addView(row, LinearLayout.LayoutParams(-1, dp(66)))
+        pauseControl = addButton("Ⅱ", "Pausar o reproducir") { runKodi("Pausa") { KodiLib.player.togglePause() } }
+        addButton("↶₁₀", "Retroceder diez segundos") { runKodi("Retroceder") { KodiLib.player.seekBy(-10) } }
+        addButton("₁₀↷", "Adelantar diez segundos") { runKodi("Adelantar") { KodiLib.player.seekBy(10) } }
+        addButton("♫", "Idioma y subtítulos") { audioSubtitleDialog() }
+        addButton("⤢", "Zoom de imagen") {
+            zoomLevel = if (zoomLevel == 4) 1 else zoomLevel + 1
+            runKodi("Zoom") { KodiLib.player.zoom(zoomLevel) }
+        }
+        panel.addView(row, LinearLayout.LayoutParams(-1, dp(58)))
         root.addView(panel, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
         setContentView(root)
         refreshFullScreen()
@@ -388,21 +403,38 @@ class VideoPlayerActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun modernButton(label: String, action: () -> Unit) = TextView(this).apply {
-        text = label; gravity = Gravity.CENTER; textSize = 16f
+    private fun modernButton(label: String, description: String, action: () -> Unit) = TextView(this).apply {
+        text = label
+        contentDescription = description
+        gravity = Gravity.CENTER
+        textSize = if (label.length > 2) 13f else 21f
         typeface = android.graphics.Typeface.create("sans-serif-medium", 1)
-        setTextColor(0xffeeeeee.toInt()); isFocusable = true; isFocusableInTouchMode = false
-        fun paint(f: Boolean) {
+        setTextColor(0xffeeeeee.toInt())
+        isFocusable = true
+        isFocusableInTouchMode = false
+        fun paint(focused: Boolean) {
             background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(if (f) 0xffffd329.toInt() else 0x665b5b5b)
-                setStroke(dp(if (f) 2 else 1), if (f) 0xffffe36b.toInt() else 0x55777777)
+                shape = GradientDrawable.OVAL
+                setColor(if (focused) 0xffffd329.toInt() else 0x66333333)
+                setStroke(dp(if (focused) 2 else 1), if (focused) 0xffffe36b.toInt() else 0x55777777)
             }
-            setTextColor(if (f) 0xff171717.toInt() else 0xffeeeeee.toInt())
+            setTextColor(if (focused) 0xff171717.toInt() else 0xffeeeeee.toInt())
+            elevation = if (focused) dp(7).toFloat() else dp(2).toFloat()
         }
         paint(false)
-        setOnFocusChangeListener { _, f -> paint(f) }
+        setOnFocusChangeListener { _, focused -> paint(focused) }
         setOnClickListener { action() }
+    }
+
+    private fun commitFullScreenSeek(bar: SeekBar) {
+        val duration = runCatching { KodiLib.player.currentState.durationMs }.getOrDefault(0L)
+        userSeeking = false
+        if (duration <= 0L) return
+        val target = (duration * bar.progress / 1000L).coerceIn(0L, duration)
+        pendingSeekTargetMs = target
+        pendingSeekStartedAtMs = SystemClock.elapsedRealtime()
+        fullPos.text = formatTime(target)
+        runKodi("Buscar posición") { KodiLib.player.seekTo(target) }
     }
 
     private fun refreshFullScreen() {
@@ -410,8 +442,15 @@ class VideoPlayerActivity : Activity() {
         val st = KodiLib.player.currentState
         val d = st.durationMs.coerceAtLeast(0)
         val p = st.currentPositionMs().coerceAtLeast(0)
-        fullPos.text = formatTime(p); fullDur.text = formatTime(d)
-        if (!userSeeking && d > 0) fullSeek.progress = (p.coerceAtMost(d) * 1000 / d).toInt()
+        val pending = pendingSeekTargetMs
+        val waiting = pending != null &&
+            kotlin.math.abs(p - pending) > 2500L &&
+            SystemClock.elapsedRealtime() - pendingSeekStartedAtMs < 10000L
+        if (pending != null && !waiting) pendingSeekTargetMs = null
+        val shown = if (waiting) pending!! else p
+        fullPos.text = formatTime(shown)
+        fullDur.text = formatTime(d)
+        if (!userSeeking && d > 0) fullSeek.progress = (shown.coerceIn(0L, d) * 1000L / d).toInt()
         pauseControl.text = if (st.isPaused) "▶" else "Ⅱ"
     }
 
