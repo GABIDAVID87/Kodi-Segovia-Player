@@ -7,16 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.BitmapFactory
-import android.graphics.Bitmap
-import android.os.Build
-import android.view.PixelCopy
-import android.provider.MediaStore
-import android.os.Environment
-import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import android.graphics.drawable.GradientDrawable
 import android.content.res.ColorStateList
 import android.app.AlertDialog
@@ -50,6 +40,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
 import java.net.URL
+import com.google.android.gms.cast.CastMediaControlIntent
+import com.google.android.gms.cast.framework.CastButtonFactory
+import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManagerListener
+import com.google.android.gms.cast.MediaInfo
+import com.google.android.gms.cast.MediaLoadRequestData
+import com.google.android.gms.cast.MediaMetadata
+import androidx.mediarouter.app.MediaRouteButton
 
 class VideoPlayerActivity : Activity() {
     private val scope = MainScope()
@@ -80,7 +79,11 @@ class VideoPlayerActivity : Activity() {
     private var fullScreenPlaylistPanel: View? = null
     private var fullScreenContentTitle: TextView? = null
     private var fullScreenClock: android.widget.TextClock? = null
-    private var fullScreenScreenshotButton: ImageButton? = null
+    private var fullScreenCastButton: MediaRouteButton? = null
+    private var castContext: CastContext? = null
+    private var castSessionListener: SessionManagerListener<CastSession>? = null
+    private var castSourceUrl: String? = null
+    private var castSourceTitle: String = "Reproduciendo"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +95,7 @@ class VideoPlayerActivity : Activity() {
         video = KodiVideoView(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(FrameLayout(this).apply { setBackgroundColor(Color.BLACK) })
         try {
+            initializeCast()
             KodiLib.create(applicationContext)
             engineStarted = true
             setStatus("Iniciando motor Kodi…")
@@ -424,32 +428,24 @@ class VideoPlayerActivity : Activity() {
         fullScreenContentTitle = contentLine
         root.addView(header, FrameLayout.LayoutParams(-1, dp(76), Gravity.TOP or Gravity.START))
 
-        // Reloj y captura: equivalentes visuales a clock y player_screenshot de STV-VLC.
+        // Botón Google Cast en el espacio del antiguo botón de captura; reloj a su lado.
         val topRightActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), dp(16), 0)
         }
-        val screenshotButton = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_camera)
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            scaleType = android.widget.ImageView.ScaleType.CENTER
-            contentDescription = "Hacer captura de pantalla"
+        val castButton = MediaRouteButton(this).apply {
+            contentDescription = "Enviar video a TV o Chromecast"
             isFocusable = true
             isFocusableInTouchMode = false
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            minimumWidth = 0
-            minimumHeight = 0
-            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-            setOnFocusChangeListener { _, focused ->
-                imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
-            }
-            setOnClickListener {
-                captureVideoScreenshot()
-                showPlayerOverlay()
-            }
+            minimumWidth = dp(44)
+            minimumHeight = dp(44)
+            setOnFocusChangeListener { _, focused -> alpha = if (focused) 1f else 0.92f }
         }
-        topRightActions.addView(screenshotButton, LinearLayout.LayoutParams(dp(40), dp(40)))
+        runCatching { CastButtonFactory.setUpMediaRouteButton(applicationContext, castButton) }
+            .onFailure { recordError("No se pudo preparar el botón Google Cast: ${it.message}") }
+        topRightActions.addView(castButton, LinearLayout.LayoutParams(dp(44), dp(44)))
+        fullScreenCastButton = castButton
         val clock = android.widget.TextClock(this).apply {
             format12Hour = "h:mm a"
             format24Hour = "HH:mm"
@@ -462,7 +458,6 @@ class VideoPlayerActivity : Activity() {
         topRightActions.addView(clock, LinearLayout.LayoutParams(-2, dp(40)))
         root.addView(topRightActions, FrameLayout.LayoutParams(-2, dp(52), Gravity.TOP or Gravity.END))
         fullScreenClock = clock
-        fullScreenScreenshotButton = screenshotButton
 
         // El icono es el vector original ic_player_playqueue de VLC (28dp).
         val playlistTitles = intent.getStringArrayListExtra("segovia_direct_titles")
@@ -627,6 +622,8 @@ class VideoPlayerActivity : Activity() {
                     }
                     if (index < playlistUrls.size) setOnClickListener {
                         currentPlaylistIndex = index
+                        castSourceUrl = playlistUrls.getOrNull(index)
+                        castSourceTitle = playlistTitles.getOrNull(index) ?: "Reproduciendo"
                         refreshEpisodeRows()
                         previousEpisodeButton?.isEnabled = currentPlaylistIndex > 0
                         nextEpisodeButton?.isEnabled = currentPlaylistIndex + 1 < playlistUrls.size
@@ -696,7 +693,7 @@ class VideoPlayerActivity : Activity() {
             root.addView(playlistToggle, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.END
-            ).apply { setMargins(0, dp(8), dp(16), 0) })
+            ).apply { setMargins(0, dp(8), dp(160), 0) })
         }
 
         val bottomHud = LinearLayout(this).apply {
@@ -805,6 +802,8 @@ class VideoPlayerActivity : Activity() {
                 if (currentPlaylistIndex > 0) {
                     val previousIndex = currentPlaylistIndex - 1
                     currentPlaylistIndex = previousIndex
+                    castSourceUrl = playlistUrls.getOrNull(previousIndex)
+                    castSourceTitle = playlistTitles.getOrNull(previousIndex) ?: "Reproduciendo"
                     fullScreenContentTitle?.text = playlistTitles.getOrNull(previousIndex).orEmpty()
                     runKodi("Capítulo anterior") {
                         KodiLib.player.goTo(previousIndex)
@@ -844,6 +843,8 @@ class VideoPlayerActivity : Activity() {
                 val nextIndex = currentPlaylistIndex + 1
                 if (nextIndex < playlistUrls.size) {
                     currentPlaylistIndex = nextIndex
+                    castSourceUrl = playlistUrls.getOrNull(nextIndex)
+                    castSourceTitle = playlistTitles.getOrNull(nextIndex) ?: "Reproduciendo"
                     fullScreenContentTitle?.text = playlistTitles.getOrNull(nextIndex).orEmpty()
                     runKodi("Siguiente capítulo") {
                         KodiLib.player.goTo(nextIndex)
@@ -916,7 +917,7 @@ class VideoPlayerActivity : Activity() {
 
     private fun showPlayerOverlay() {
         if (!fullScreenPlayer) return
-        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle, fullScreenClock?.parent as? View, fullScreenScreenshotButton?.parent as? View).forEach { view ->
+        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle, fullScreenClock?.parent as? View).forEach { view ->
             view?.visibility = View.VISIBLE
             view?.animate()?.cancel()
             view?.animate()?.alpha(1f)?.setDuration(160)?.start()
@@ -927,7 +928,7 @@ class VideoPlayerActivity : Activity() {
 
     private fun hidePlayerOverlay() {
         if (!fullScreenPlayer) return
-        listOf(fullScreenHeader, fullScreenControls, fullScreenClock?.parent as? View, fullScreenScreenshotButton?.parent as? View).forEach { view ->
+        listOf(fullScreenHeader, fullScreenControls, fullScreenClock?.parent as? View).forEach { view ->
             view?.animate()?.cancel()
             view?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
                 view.visibility = View.GONE
@@ -940,64 +941,74 @@ class VideoPlayerActivity : Activity() {
         }
     }
 
-    /**
-     * Captura el SurfaceView de video de Kodi. VLC usa su propio Surface/Bitmap;
-     * aquí usamos PixelCopy porque KodiVideoView entrega el video en videoSurfaceView.
-     */
-    private fun captureVideoScreenshot() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            Toast.makeText(this, "La captura requiere Android 7 o superior", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val surfaceView = video.videoSurfaceView
-        if (surfaceView.width <= 0 || surfaceView.height <= 0) {
-            Toast.makeText(this, "El video todavía no está disponible para capturar", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val bitmap = Bitmap.createBitmap(surfaceView.width, surfaceView.height, Bitmap.Config.ARGB_8888)
-        PixelCopy.request(surfaceView, bitmap, { result ->
-            if (result == PixelCopy.SUCCESS) {
-                val saved = runCatching { saveVideoScreenshot(bitmap) }.getOrNull()
-                if (saved != null) {
-                    Toast.makeText(this, "Captura guardada en Imágenes/Segovia TV", Toast.LENGTH_SHORT).show()
-                } else {
-                    bitmap.recycle()
-                    Toast.makeText(this, "No se pudo guardar la captura", Toast.LENGTH_LONG).show()
+
+    private fun initializeCast() {
+        try {
+            val context = CastContext.getSharedInstance(this)
+            castContext = context
+            val listener = object : SessionManagerListener<CastSession> {
+                override fun onSessionStarting(session: CastSession) = Unit
+                override fun onSessionStarted(session: CastSession, sessionId: String) { castCurrentMedia(session) }
+                override fun onSessionStartFailed(session: CastSession, error: Int) {
+                    runOnUiThread { Toast.makeText(this@VideoPlayerActivity, "No se pudo conectar con Chromecast ($error)", Toast.LENGTH_LONG).show() }
                 }
-            } else {
-                bitmap.recycle()
-                Toast.makeText(this, "No se pudo capturar el fotograma (código $result)", Toast.LENGTH_LONG).show()
+                override fun onSessionEnding(session: CastSession) = Unit
+                override fun onSessionEnded(session: CastSession, error: Int) = Unit
+                override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
+                override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) { castCurrentMedia(session) }
+                override fun onSessionResumeFailed(session: CastSession, error: Int) {
+                    runOnUiThread { Toast.makeText(this@VideoPlayerActivity, "No se pudo reanudar Chromecast ($error)", Toast.LENGTH_LONG).show() }
+                }
+                override fun onSessionSuspended(session: CastSession, reason: Int) = Unit
             }
-        }, Handler(Looper.getMainLooper()))
+            castSessionListener = listener
+            context.sessionManager.addSessionManagerListener(listener, CastSession::class.java)
+        } catch (t: Throwable) {
+            recordError("Google Cast no está disponible en este dispositivo: ${t.message}")
+        }
     }
 
-    private fun saveVideoScreenshot(bitmap: Bitmap): Boolean {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val name = "SegoviaTV_$stamp.jpg"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = android.content.ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Segovia TV")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-            return try {
-                contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) } ?: false
-            } finally {
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                contentResolver.update(uri, values, null, null)
-                bitmap.recycle()
-            }
+    private fun castCurrentMedia(session: CastSession? = castContext?.sessionManager?.currentCastSession) {
+        val url = castSourceUrl?.trim().orEmpty()
+        if (url.isBlank()) {
+            Toast.makeText(this, "No se encontró el enlace del video para enviarlo a la TV", Toast.LENGTH_LONG).show()
+            return
         }
-        val folder = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Segovia TV")
-        if (!folder.exists() && !folder.mkdirs()) return false
-        val file = File(folder, name)
-        return try {
-            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        } finally {
-            bitmap.recycle()
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri?.scheme !in listOf("http", "https")) {
+            Toast.makeText(this, "Chromecast necesita un enlace HTTP o HTTPS accesible desde la red", Toast.LENGTH_LONG).show()
+            return
+        }
+        val path = uri.lastPathSegment.orEmpty().lowercase()
+        val mime = when {
+            path.endsWith(".m3u8") -> "application/x-mpegURL"
+            path.endsWith(".mpd") -> "application/dash+xml"
+            path.endsWith(".webm") -> "video/webm"
+            path.endsWith(".mkv") -> "video/x-matroska"
+            path.endsWith(".mov") -> "video/quicktime"
+            path.endsWith(".avi") -> "video/x-msvideo"
+            path.endsWith(".mp3") -> "audio/mpeg"
+            path.endsWith(".m4a") -> "audio/mp4"
+            else -> "video/mp4"
+        }
+        val remote = (session ?: castContext?.sessionManager?.currentCastSession)?.remoteMediaClient
+        if (remote == null) {
+            Toast.makeText(this, "Seleccioná primero tu TV o Chromecast", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
+                putString(MediaMetadata.KEY_TITLE, castSourceTitle)
+            }
+            val mediaInfo = MediaInfo.Builder(url)
+                .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+                .setContentType(mime)
+                .setMetadata(metadata)
+                .build()
+            remote.load(MediaLoadRequestData.Builder().setMediaInfo(mediaInfo).build())
+            Toast.makeText(this, "Enviando a la TV: $castSourceTitle", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            recordError("No se pudo enviar el video por Google Cast: ${t.stackTraceToString()}")
         }
     }
 
@@ -1145,6 +1156,9 @@ class VideoPlayerActivity : Activity() {
         val startIndex = intent.getIntExtra("segovia_direct_start_index", 0)
             .coerceIn(0, urls.lastIndex)
         val safeUrls = urls.map { it.trim() }
+        castSourceUrl = safeUrls[startIndex]
+        castSourceTitle = intent.getStringArrayListExtra("segovia_direct_titles")?.getOrNull(startIndex)
+            ?: intent.getStringExtra("title") ?: "Reproduciendo"
         setStatus("Cargando " + safeUrls.size + " capítulos en la playlist de Kodi…")
 
         val targets: List<MediaTarget> = safeUrls.map { MediaTarget.File(it) }
@@ -1208,6 +1222,8 @@ class VideoPlayerActivity : Activity() {
             ?: intent.getStringExtra("item_title")
             ?: incomingUri.lastPathSegment
             ?: "Reproduciendo"
+        castSourceUrl = incomingUri.toString()
+        castSourceTitle = title
         setStatus("Abriendo contenido recibido de Segovia TV: $title")
         try {
             // Mantener el orden de la versión que reproducía correctamente:
@@ -1253,6 +1269,8 @@ class VideoPlayerActivity : Activity() {
             recordError("Esquema no admitido: ${uri.scheme}")
             return
         }
+        castSourceUrl = uri.toString()
+        castSourceTitle = uri.lastPathSegment ?: "Reproduciendo"
         try {
             setStatus("Enviando enlace al motor Kodi…")
             KodiLib.player.open(MediaItem.fromUri(uri)).then(
@@ -1322,6 +1340,9 @@ class VideoPlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        castSessionListener?.let { listener ->
+            runCatching { castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java) }
+        }
         overlayHandler.removeCallbacks(hidePlayerOverlayRunnable)
         scope.cancel()
         if (engineStarted && isFinishing) runCatching { KodiLib.destroy() }
