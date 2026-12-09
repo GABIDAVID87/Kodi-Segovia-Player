@@ -906,7 +906,21 @@ class VideoPlayerActivity : Activity() {
      * La URL llega como data y los metadatos/lista llegan como extras del Intent.
      */
     private fun openIncomingIntentIfPresent() {
-        val incomingUri = intent.data
+        // File Manager Plus / Google Drive suelen compartir videos como content://
+        // mediante ACTION_VIEW o ACTION_SEND (EXTRA_STREAM / ClipData).
+        val sharedUri = if (intent.action == Intent.ACTION_SEND) {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                ?: intent.clipData?.getItemAt(0)?.uri
+        } else {
+            intent.data
+                ?: intent.clipData?.getItemAt(0)?.uri
+                ?: runCatching {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                }.getOrNull()
+        }
+        val incomingUri = sharedUri
             ?: intent.getStringExtra("url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?: intent.getStringExtra("video_url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?: intent.getStringExtra("stream_url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
