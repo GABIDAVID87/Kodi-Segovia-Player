@@ -7,6 +7,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.os.Build
+import android.view.PixelCopy
+import android.provider.MediaStore
+import android.os.Environment
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.graphics.drawable.GradientDrawable
 import android.content.res.ColorStateList
 import android.app.AlertDialog
