@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -142,14 +143,21 @@ class VideoPlayerActivity : Activity() {
 
                 override fun onStopTrackingTouch(bar: SeekBar) {
                     userSeeking = false
-                    val duration = KodiLib.player.currentState.durationMs
-                    if (duration > 0L) {
-                        runKodi("Buscar posición") {
-                            KodiLib.player.seekTo(duration * bar.progress / 1000)
-                        }
-                    }
+                    seekToBarPosition(bar)
                 }
             })
+            // En Android TV, las flechas del control remoto modifican el progreso
+            // del SeekBar, pero no siempre disparan onStopTrackingTouch.
+            setOnKeyListener { _, keyCode, event ->
+                val seekKey = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                if (seekKey && event.action == KeyEvent.ACTION_UP) {
+                    seekToBarPosition(this)
+                    true
+                } else {
+                    false
+                }
+            }
         }
         seekRow.addView(positionText)
         seekRow.addView(seekBar, LinearLayout.LayoutParams(0, dp(44), 1f))
@@ -287,6 +295,15 @@ class VideoPlayerActivity : Activity() {
         }
         setContentView(scroll)
         playButton.requestFocus()
+    }
+
+    private fun seekToBarPosition(bar: SeekBar) {
+        val duration = runCatching { KodiLib.player.currentState.durationMs }.getOrDefault(0L)
+        if (duration > 0L) {
+            runKodi("Buscar posición") {
+                KodiLib.player.seekTo(duration * bar.progress / 1000)
+            }
+        }
     }
 
     private fun updateSeekBar() {
