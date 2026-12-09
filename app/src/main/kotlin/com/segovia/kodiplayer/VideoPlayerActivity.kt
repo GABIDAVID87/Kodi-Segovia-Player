@@ -69,6 +69,8 @@ class VideoPlayerActivity : Activity() {
     private var fullScreenPlaylistToggle: View? = null
     private var fullScreenPlaylistPanel: View? = null
     private var fullScreenContentTitle: TextView? = null
+    private var fullScreenClock: android.widget.TextClock? = null
+    private var fullScreenScreenshotButton: ImageButton? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -411,6 +413,46 @@ class VideoPlayerActivity : Activity() {
         header.addView(contentLine, LinearLayout.LayoutParams(-1, dp(26)))
         fullScreenContentTitle = contentLine
         root.addView(header, FrameLayout.LayoutParams(-1, dp(76), Gravity.TOP or Gravity.START))
+
+        // Reloj y captura: equivalentes visuales a clock y player_screenshot de STV-VLC.
+        val topRightActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), dp(16), 0)
+        }
+        val screenshotButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_menu_camera)
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            scaleType = android.widget.ImageView.ScaleType.CENTER
+            contentDescription = "Hacer captura de pantalla"
+            isFocusable = true
+            isFocusableInTouchMode = false
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            minimumWidth = 0
+            minimumHeight = 0
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+            setOnFocusChangeListener { _, focused ->
+                imageTintList = ColorStateList.valueOf(if (focused) 0xffffd329.toInt() else Color.WHITE)
+            }
+            setOnClickListener {
+                captureVideoScreenshot()
+                showPlayerOverlay()
+            }
+        }
+        topRightActions.addView(screenshotButton, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val clock = android.widget.TextClock(this).apply {
+            format12Hour = android.text.format.DateFormat.getTimeFormat(this@VideoPlayerActivity).toPattern()
+            format24Hour = android.text.format.DateFormat.getTimeFormat(this@VideoPlayerActivity).toPattern()
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setShadowLayer(11f, 0f, 2f, 0x99000000.toInt())
+            setPadding(dp(8), 0, 0, 0)
+            contentDescription = "Hora actual"
+        }
+        topRightActions.addView(clock, LinearLayout.LayoutParams(-2, dp(40)))
+        root.addView(topRightActions, FrameLayout.LayoutParams(-2, dp(52), Gravity.TOP or Gravity.END))
+        fullScreenClock = clock
+        fullScreenScreenshotButton = screenshotButton
 
         // El icono es el vector original ic_player_playqueue de VLC (28dp).
         val playlistTitles = intent.getStringArrayListExtra("segovia_direct_titles")
@@ -864,7 +906,7 @@ class VideoPlayerActivity : Activity() {
 
     private fun showPlayerOverlay() {
         if (!fullScreenPlayer) return
-        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle).forEach { view ->
+        listOf(fullScreenHeader, fullScreenControls, fullScreenPlaylistToggle, fullScreenClock?.parent as? View, fullScreenScreenshotButton?.parent as? View).forEach { view ->
             view?.visibility = View.VISIBLE
             view?.animate()?.cancel()
             view?.animate()?.alpha(1f)?.setDuration(160)?.start()
@@ -875,7 +917,7 @@ class VideoPlayerActivity : Activity() {
 
     private fun hidePlayerOverlay() {
         if (!fullScreenPlayer) return
-        listOf(fullScreenHeader, fullScreenControls).forEach { view ->
+        listOf(fullScreenHeader, fullScreenControls, fullScreenClock?.parent as? View, fullScreenScreenshotButton?.parent as? View).forEach { view ->
             view?.animate()?.cancel()
             view?.animate()?.alpha(0f)?.setDuration(180)?.withEndAction {
                 view.visibility = View.GONE
@@ -885,6 +927,67 @@ class VideoPlayerActivity : Activity() {
         // igual que el botón de cierre de la lista en STV-VLC.
         if (fullScreenPlaylistPanel?.visibility != View.VISIBLE) {
             fullScreenPlaylistToggle?.visibility = View.GONE
+        }
+    }
+
+    /**
+     * Captura el SurfaceView de video de Kodi. VLC usa su propio Surface/Bitmap;
+     * aquí usamos PixelCopy porque KodiVideoView entrega el video en videoSurfaceView.
+     */
+    private fun captureVideoScreenshot() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            Toast.makeText(this, "La captura requiere Android 7 o superior", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val surfaceView = video.videoSurfaceView
+        if (surfaceView.width <= 0 || surfaceView.height <= 0) {
+            Toast.makeText(this, "El video todavía no está disponible para capturar", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val bitmap = Bitmap.createBitmap(surfaceView.width, surfaceView.height, Bitmap.Config.ARGB_8888)
+        PixelCopy.request(surfaceView, bitmap, { result ->
+            if (result == PixelCopy.SUCCESS) {
+                val saved = runCatching { saveVideoScreenshot(bitmap) }.getOrNull()
+                if (saved != null) {
+                    Toast.makeText(this, "Captura guardada en Imágenes/Segovia TV", Toast.LENGTH_SHORT).show()
+                } else {
+                    bitmap.recycle()
+                    Toast.makeText(this, "No se pudo guardar la captura", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                bitmap.recycle()
+                Toast.makeText(this, "No se pudo capturar el fotograma (código $result)", Toast.LENGTH_LONG).show()
+            }
+        }, Handler(Looper.getMainLooper()))
+    }
+
+    private fun saveVideoScreenshot(bitmap: Bitmap): Boolean {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        val name = "SegoviaTV_$stamp.jpg"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = android.content.ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Segovia TV")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+            return try {
+                contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) } ?: false
+            } finally {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                bitmap.recycle()
+            }
+        }
+        val folder = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Segovia TV")
+        if (!folder.exists() && !folder.mkdirs()) return false
+        val file = File(folder, name)
+        return try {
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        } finally {
+            bitmap.recycle()
         }
     }
 
