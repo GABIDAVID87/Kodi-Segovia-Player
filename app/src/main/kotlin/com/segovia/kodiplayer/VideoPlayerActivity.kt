@@ -1091,12 +1091,14 @@ class VideoPlayerActivity : Activity() {
             ?: "Reproduciendo"
         setStatus("Abriendo contenido recibido de Segovia TV: $title")
         try {
+            // Mostrar enseguida la interfaz del reproductor mientras Kodi prepara el video.
+            // La superficie queda adjunta antes de que termine la apertura del archivo.
+            showFullScreen()
             KodiLib.player.open(MediaItem.fromUri(incomingUri)).then(
                 onError = { recordError("No se pudo abrir el contenido recibido: ${it.stackTraceToString()}") }
             ) {
                 runOnUiThread {
                     setStatus("Reproduciendo: $title")
-                    showFullScreen()
                     val rawPosition = intent.extras?.get("position")
                         ?: intent.extras?.get("segovia_start_position_ms")
                     val startMs = when (rawPosition) {
