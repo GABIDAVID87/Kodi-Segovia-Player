@@ -220,13 +220,14 @@ class VideoPlayerActivity : Activity() {
             it.setBackgroundColor(0xff333333.toInt())
         }
         controlRow(pauseButton, backButton)
-        controlRow(forwardButton, action("DETENER") {
+        val stopButton = action("DETENER") {
             runKodi("Detener") { KodiLib.player.stop() }
         }.apply {
             textSize = 16f
             setTextColor(Color.WHITE)
             setBackgroundColor(0xff8b2525.toInt())
-        })
+        }
+        controlRow(forwardButton, stopButton)
 
         status = TextView(this).apply {
             setTextColor(0xffeeeeee.toInt())
@@ -271,7 +272,7 @@ class VideoPlayerActivity : Activity() {
         applyTvFocus(pauseButton, 0xff333333.toInt())
         applyTvFocus(backButton, 0xff333333.toInt())
         applyTvFocus(forwardButton, 0xff333333.toInt())
-        applyTvFocus(content.getChildAt(content.childCount - 1) as Button, 0xff333333.toInt())
+        applyTvFocus(stopButton, 0xff8b2525.toInt())
         applyTvFocus(copy, 0xff333333.toInt())
         applyTvFocus(urlInput, 0xff242424.toInt())
         seekBar.setOnFocusChangeListener { focusedView, hasFocus ->
