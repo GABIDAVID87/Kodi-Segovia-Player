@@ -85,6 +85,7 @@ class VideoPlayerActivity : FragmentActivity() {
     private var castSessionListener: SessionManagerListener<CastSession>? = null
     private var castSourceUrl: String? = null
     private var castSourceTitle: String = "Reproduciendo"
+    private var localCastServer: LocalCastHttpServer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -980,12 +981,24 @@ class VideoPlayerActivity : FragmentActivity() {
             Toast.makeText(this, "No se encontró el enlace del video para enviarlo a la TV", Toast.LENGTH_LONG).show()
             return
         }
-        val uri = runCatching { Uri.parse(url) }.getOrNull()
-        if (uri?.scheme !in listOf("http", "https")) {
-            Toast.makeText(this, "Chromecast necesita un enlace HTTP o HTTPS accesible desde la red", Toast.LENGTH_LONG).show()
+        val sourceUri = runCatching { Uri.parse(url) }.getOrNull()
+        if (sourceUri == null) {
+            Toast.makeText(this, "No se pudo identificar el archivo que está reproduciendo Kodi", Toast.LENGTH_LONG).show()
             return
         }
-        val path = uri?.lastPathSegment.orEmpty().lowercase()
+        val castUrl = try {
+            if (sourceUri.scheme in listOf("http", "https")) {
+                url
+            } else {
+                val server = localCastServer ?: LocalCastHttpServer(this).also { localCastServer = it }
+                server.start(sourceUri)
+            }
+        } catch (t: Throwable) {
+            recordError("No se pudo compartir el archivo local por Wi-Fi: ${t.stackTraceToString()}")
+            Toast.makeText(this, "No se pudo preparar el video para Chromecast", Toast.LENGTH_LONG).show()
+            return
+        }
+        val path = sourceUri.lastPathSegment.orEmpty().lowercase()
         val mime = when {
             path.endsWith(".m3u8") -> "application/x-mpegURL"
             path.endsWith(".mpd") -> "application/dash+xml"
@@ -1006,7 +1019,7 @@ class VideoPlayerActivity : FragmentActivity() {
             val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
                 putString(MediaMetadata.KEY_TITLE, castSourceTitle)
             }
-            val mediaInfo = MediaInfo.Builder(url)
+            val mediaInfo = MediaInfo.Builder(castUrl)
                 .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
                 .setContentType(mime)
                 .setMetadata(metadata)
@@ -1350,6 +1363,8 @@ class VideoPlayerActivity : FragmentActivity() {
             runCatching { castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java) }
         }
         overlayHandler.removeCallbacks(hidePlayerOverlayRunnable)
+        localCastServer?.stop()
+        localCastServer = null
         scope.cancel()
         if (engineStarted && isFinishing) runCatching { KodiLib.destroy() }
         super.onDestroy()
