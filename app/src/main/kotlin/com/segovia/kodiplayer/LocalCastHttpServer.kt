@@ -25,12 +25,35 @@ internal class LocalCastHttpServer(private val context: Context) {
     private var worker: Thread? = null
     private var source: Uri? = null
     private var displayName: String = "video"
+    private var cachedContentFile: java.io.File? = null
     private val running = AtomicBoolean(false)
     private val port = 0
 
     @Synchronized
     fun start(uri: Uri): String {
-        source = uri
+        // Los proveedores de Drive suelen entregar content://. Se copia a caché
+        // para garantizar un archivo seekable y con tamaño conocido para HTTP Range.
+        val servingUri = if (uri.scheme == "content") {
+            val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.takeIf {
+                it.matches(Regex("[A-Za-z0-9]{1,8}"))
+            }?.let { ".$it" } ?: ".media"
+            val temp = java.io.File.createTempFile("segovia-cast-", extension, context.cacheDir)
+            try {
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Google Drive no permitió abrir el contenido compartido")
+                input.use { sourceStream ->
+                    temp.outputStream().buffered().use { target -> sourceStream.copyTo(target) }
+                }
+                if (temp.length() <= 0L) throw IllegalStateException("El archivo recibido de Drive está vacío")
+                cachedContentFile?.delete()
+                cachedContentFile = temp
+                Uri.fromFile(temp)
+            } catch (t: Throwable) {
+                temp.delete()
+                throw t
+            }
+        } else uri
+        source = servingUri
         displayName = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: "segovia-video"
         if (server == null || server?.isClosed != false) {
             val socket = ServerSocket(port, 8, java.net.InetAddress.getByName("0.0.0.0"))
@@ -54,6 +77,8 @@ internal class LocalCastHttpServer(private val context: Context) {
         server = null
         worker = null
         source = null
+        cachedContentFile?.delete()
+        cachedContentFile = null
     }
 
     private fun acceptLoop(listener: ServerSocket) {
