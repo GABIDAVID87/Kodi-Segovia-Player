@@ -38,6 +38,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import com.google.android.gms.cast.CastMediaControlIntent
@@ -97,7 +99,7 @@ class VideoPlayerActivity : FragmentActivity() {
         video = KodiVideoView(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(FrameLayout(this).apply { setBackgroundColor(Color.BLACK) })
         try {
-            initializeCast()
+            if (isPhoneDevice()) initializeCast()
             KodiLib.create(applicationContext)
             engineStarted = true
             setStatus("Iniciando motor Kodi…")
@@ -436,23 +438,25 @@ class VideoPlayerActivity : FragmentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), dp(16), 0)
         }
-        val castButton = MediaRouteButton(this).apply {
-            contentDescription = "Enviar video a TV o Chromecast"
-            isFocusable = true
-            isFocusableInTouchMode = false
-            minimumWidth = dp(44)
-            minimumHeight = dp(44)
-            setOnFocusChangeListener { _, focused -> alpha = if (focused) 1f else 0.92f }
-        }
-        runCatching {
-            CastButtonFactory.setUpMediaRouteButton(applicationContext, castButton)
-            getDrawable(R.drawable.ic_cast_segovia)?.mutate()?.let { icon ->
-                icon.setTint(Color.WHITE)
-                castButton.setRemoteIndicatorDrawable(icon)
+        if (isPhoneDevice()) {
+            val castButton = MediaRouteButton(this).apply {
+                contentDescription = "Enviar video a TV o Chromecast"
+                isFocusable = true
+                isFocusableInTouchMode = false
+                minimumWidth = dp(44)
+                minimumHeight = dp(44)
+                setOnFocusChangeListener { _, focused -> alpha = if (focused) 1f else 0.92f }
             }
-        }.onFailure { recordError("No se pudo preparar el botón Google Cast: ${it.message}") }
-        topRightActions.addView(castButton, LinearLayout.LayoutParams(dp(44), dp(44)))
-        fullScreenCastButton = castButton
+            runCatching {
+                CastButtonFactory.setUpMediaRouteButton(applicationContext, castButton)
+                getDrawable(R.drawable.ic_cast_segovia)?.mutate()?.let { icon ->
+                    icon.setTint(Color.WHITE)
+                    castButton.setRemoteIndicatorDrawable(icon)
+                }
+            }.onFailure { recordError("No se pudo preparar el botón Google Cast: ${it.message}") }
+            topRightActions.addView(castButton, LinearLayout.LayoutParams(dp(44), dp(44)))
+            fullScreenCastButton = castButton
+        }
         val clock = android.widget.TextClock(this).apply {
             format12Hour = "h:mm a"
             format24Hour = "HH:mm"
@@ -975,6 +979,13 @@ class VideoPlayerActivity : FragmentActivity() {
         }
     }
 
+    private fun isPhoneDevice(): Boolean {
+        val isTelevision = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        return !isTelevision && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY)
+    }
+
     private fun castCurrentMedia(session: CastSession? = castContext?.sessionManager?.currentCastSession) {
         val url = castSourceUrl?.trim().orEmpty()
         if (url.isBlank()) {
@@ -986,48 +997,50 @@ class VideoPlayerActivity : FragmentActivity() {
             Toast.makeText(this, "No se pudo identificar el archivo que está reproduciendo Kodi", Toast.LENGTH_LONG).show()
             return
         }
-        val castUrl = try {
-            if (sourceUri.scheme in listOf("http", "https")) {
-                url
-            } else {
-                val server = localCastServer ?: LocalCastHttpServer(this).also { localCastServer = it }
-                server.start(sourceUri)
-            }
-        } catch (t: Throwable) {
-            recordError("No se pudo compartir el archivo local por Wi-Fi: ${t.stackTraceToString()}")
-            Toast.makeText(this, "No se pudo preparar el video para Chromecast", Toast.LENGTH_LONG).show()
-            return
-        }
-        val path = sourceUri.lastPathSegment.orEmpty().lowercase()
-        val mime = when {
-            path.endsWith(".m3u8") -> "application/x-mpegURL"
-            path.endsWith(".mpd") -> "application/dash+xml"
-            path.endsWith(".webm") -> "video/webm"
-            path.endsWith(".mkv") -> "video/x-matroska"
-            path.endsWith(".mov") -> "video/quicktime"
-            path.endsWith(".avi") -> "video/x-msvideo"
-            path.endsWith(".mp3") -> "audio/mpeg"
-            path.endsWith(".m4a") -> "audio/mp4"
-            else -> "video/mp4"
-        }
         val remote = (session ?: castContext?.sessionManager?.currentCastSession)?.remoteMediaClient
         if (remote == null) {
             Toast.makeText(this, "Seleccioná primero tu TV o Chromecast", Toast.LENGTH_SHORT).show()
             return
         }
-        try {
-            val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-                putString(MediaMetadata.KEY_TITLE, castSourceTitle)
+
+        // Drive y otros gestores pueden entregar content:// en vez de una URL pública.
+        // En ese caso se prepara una copia temporal local antes de publicarla por HTTP,
+        // de modo que Chromecast reciba una URL LAN real y pueda solicitar rangos.
+        scope.launch {
+            try {
+                val castUrl = if (sourceUri.scheme in listOf("http", "https")) {
+                    url
+                } else {
+                    val server = localCastServer ?: LocalCastHttpServer(this@VideoPlayerActivity)
+                        .also { localCastServer = it }
+                    withContext(Dispatchers.IO) { server.start(sourceUri) }
+                }
+                val path = sourceUri.lastPathSegment.orEmpty().lowercase()
+                val mime = when {
+                    path.endsWith(".m3u8") -> "application/x-mpegURL"
+                    path.endsWith(".mpd") -> "application/dash+xml"
+                    path.endsWith(".webm") -> "video/webm"
+                    path.endsWith(".mkv") -> "video/x-matroska"
+                    path.endsWith(".mov") -> "video/quicktime"
+                    path.endsWith(".avi") -> "video/x-msvideo"
+                    path.endsWith(".mp3") -> "audio/mpeg"
+                    path.endsWith(".m4a") -> "audio/mp4"
+                    else -> "video/mp4"
+                }
+                val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
+                    putString(MediaMetadata.KEY_TITLE, castSourceTitle)
+                }
+                val mediaInfo = MediaInfo.Builder(castUrl)
+                    .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+                    .setContentType(mime)
+                    .setMetadata(metadata)
+                    .build()
+                remote.load(MediaLoadRequestData.Builder().setMediaInfo(mediaInfo).build())
+                Toast.makeText(this@VideoPlayerActivity, "Enviando a la TV: $castSourceTitle", Toast.LENGTH_LONG).show()
+            } catch (t: Throwable) {
+                recordError("No se pudo preparar/enviar el video por Google Cast: ${t.stackTraceToString()}")
+                Toast.makeText(this@VideoPlayerActivity, "No se pudo preparar el video para Chromecast", Toast.LENGTH_LONG).show()
             }
-            val mediaInfo = MediaInfo.Builder(castUrl)
-                .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                .setContentType(mime)
-                .setMetadata(metadata)
-                .build()
-            remote.load(MediaLoadRequestData.Builder().setMediaInfo(mediaInfo).build())
-            Toast.makeText(this, "Enviando a la TV: $castSourceTitle", Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            recordError("No se pudo enviar el video por Google Cast: ${t.stackTraceToString()}")
         }
     }
 
