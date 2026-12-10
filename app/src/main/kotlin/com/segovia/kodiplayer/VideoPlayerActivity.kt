@@ -1004,8 +1004,8 @@ class VideoPlayerActivity : FragmentActivity() {
         }
 
         // Drive y otros gestores pueden entregar content:// en vez de una URL pública.
-        // En ese caso se prepara una copia temporal local antes de publicarla por HTTP,
-        // de modo que Chromecast reciba una URL LAN real y pueda solicitar rangos.
+        // En ese caso el servidor publica la URI por HTTP y atiende cada Range
+        // directamente desde el proveedor, sin copiar la película completa a cache.
         scope.launch {
             try {
                 val castUrl = if (sourceUri.scheme in listOf("http", "https")) {
