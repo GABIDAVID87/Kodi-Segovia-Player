@@ -1016,7 +1016,8 @@ class VideoPlayerActivity : FragmentActivity() {
                     withContext(Dispatchers.IO) { server.start(sourceUri) }
                 }
                 val path = sourceUri.lastPathSegment.orEmpty().lowercase()
-                val mime = when {
+                val providerMime = if (sourceUri.scheme == "content") contentResolver.getType(sourceUri) else null
+                val mime = providerMime ?: when {
                     path.endsWith(".m3u8") -> "application/x-mpegURL"
                     path.endsWith(".mpd") -> "application/dash+xml"
                     path.endsWith(".webm") -> "video/webm"
