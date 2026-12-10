@@ -980,10 +980,26 @@ class VideoPlayerActivity : FragmentActivity() {
     }
 
     private fun isPhoneDevice(): Boolean {
-        val isTelevision = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
-            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-        return !isTelevision && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY)
+        val pm = packageManager
+        val hasPhoneHardware =
+            pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY) &&
+            pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+
+        val hasLeanback =
+            pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+
+        val configMode = resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_TYPE_MASK
+        val uiModeManager =
+            getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        val isTelevision =
+            hasLeanback ||
+            configMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+
+        // El botón sólo existe en teléfonos con pantalla táctil y telefonía.
+        // Los dispositivos Android TV/Google TV quedan excluidos aunque anuncien telefonía.
+        return hasPhoneHardware && !isTelevision
     }
 
     private fun castCurrentMedia(session: CastSession? = castContext?.sessionManager?.currentCastSession) {
