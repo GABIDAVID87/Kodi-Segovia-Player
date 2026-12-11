@@ -208,10 +208,12 @@ class ContentRepository(
     }
 
     private fun downloadDirectSynopses(): JSONObject {
-        // La integración Kodi no incluye el cliente antiguo de Google Drive,
-        // que dependía de una clave privada incrustada en el proyecto VLC.
-        // Se conserva la caché y la sinopsis que ya entrega el catálogo del Worker.
-        return JSONObject()
+        return try {
+            GoogleDriveSynopsisRepository().downloadSynopsisMap()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            JSONObject()
+        }
     }
 
     private fun parseCatalog(
