@@ -519,6 +519,25 @@ class ContentRepository(
         series.addAll(ns)
     }
 
+    /**
+     * El Worker entrega el identificador de Google Drive (id), no una URL
+     * completa. La reproducción siempre pasa por el proxy /video?id=.
+     */
+    private fun catalogStreamUrl(rawUrl: String, driveId: String): String {
+        val value = rawUrl.trim()
+        if (value.startsWith("https://") || value.startsWith("http://")) return value
+        val id = driveId.trim().ifBlank {
+            when {
+                value.startsWith("/video?") -> return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev$value"
+                value.startsWith("video?") -> return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/$value"
+                else -> value
+            }
+        }
+        if (id.isBlank()) return ""
+        return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/video?id=" +
+            android.net.Uri.encode(id)
+    }
+
     private fun parseMovies(
         a: JSONArray,
         synopsisMap: JSONObject? = null
@@ -533,11 +552,10 @@ class ContentRepository(
                 a.optJSONObject(i)
                     ?: continue
 
-            val titulo =
-                o.optString(
-                    "titulo",
-                    o.optString("t")
-                )
+            val titulo = o.optString("titulo")
+                .ifBlank { o.optString("nombre") }
+                .ifBlank { o.optString("t") }
+                .trim()
 
             val poster =
                 o.optString(
@@ -561,11 +579,10 @@ class ContentRepository(
                 ?: catalogSynopsis.takeIf { it.isNotBlank() && it != SYNOPSIS_DEFAULT }
                 ?: SYNOPSIS_DEFAULT
 
-            val stream =
-                o.optString(
-                    "streamUrl",
-                    o.optString("u")
-                )
+            val stream = catalogStreamUrl(
+                o.optString("streamUrl").ifBlank { o.optString("u") },
+                o.optString("id")
+            )
 
             val progreso =
                 o.optInt(
@@ -602,11 +619,9 @@ class ContentRepository(
                 a.optJSONObject(i)
                     ?: continue
 
-            val tituloOriginal =
-                o.optString(
-                    "titulo",
-                    o.optString("t")
-                )
+            val tituloOriginal = o.optString("titulo")
+                .ifBlank { o.optString("nombre") }
+                .ifBlank { o.optString("t") }
 
             // El # identifica internamente una serie especial.
             // Nunca debe mostrarse en la interfaz.
@@ -729,8 +744,10 @@ class ContentRepository(
 
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
-            val seasonNum = o.optInt("numero", o.optInt("n", i + 1))
-            val seasonTitle = o.optString("titulo", o.optString("t", "Temporada ${i + 1}"))
+            val seasonName = o.optString("titulo").ifBlank { o.optString("nombre") }.ifBlank { o.optString("t") }
+            val seasonNum = o.optInt("numero", o.optInt("n",
+                Regex("(\\d+)").find(seasonName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: (i + 1)))
+            val seasonTitle = seasonName.ifBlank { "Temporada ${seasonNum}" }
             val seasonKey = "$cleanSerieName-s${String.format("%02d", seasonNum)}"
             val seasonKeyAlt = "$cleanSerieName-s$seasonNum"
             var seasonDataObject: JSONObject? = null
@@ -818,7 +835,10 @@ class ContentRepository(
             }
 
             val caps = mutableListOf<Capitulo>()
-            val ca = o.optJSONArray("capitulos") ?: o.optJSONArray("caps") ?: JSONArray()
+            val ca = o.optJSONArray("capitulos")
+                ?: o.optJSONArray("episodios")
+                ?: o.optJSONArray("caps")
+                ?: JSONArray()
             val episodeRegex = Regex("S(\\d+)E(\\d+)", RegexOption.IGNORE_CASE)
             val specialEpisodeKeys = mutableListOf<String>()
 
@@ -842,8 +862,13 @@ class ContentRepository(
 
             for (j in 0 until ca.length()) {
                 val c = ca.optJSONObject(j) ?: continue
-                val tituloCatalogo = c.optString("titulo", c.optString("t"))
-                val streamUrl = c.optString("streamUrl", c.optString("u"))
+                val tituloCatalogo = c.optString("titulo")
+                    .ifBlank { c.optString("nombre") }
+                    .ifBlank { c.optString("t") }
+                val streamUrl = catalogStreamUrl(
+                    c.optString("streamUrl").ifBlank { c.optString("u") },
+                    c.optString("id")
+                )
                 var episodioReal = episodeRegex.find(streamUrl)?.groupValues?.getOrNull(2)?.toIntOrNull()
                     ?: episodeRegex.find(tituloCatalogo)?.groupValues?.getOrNull(2)?.toIntOrNull()
 
