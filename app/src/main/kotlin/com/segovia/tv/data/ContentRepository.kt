@@ -1,7 +1,6 @@
 package com.segovia.tv.data
 
 import android.content.Context
-import com.bumptech.glide.Glide
 import com.segovia.tv.model.Capitulo
 import com.segovia.tv.model.KidsItem
 import com.segovia.tv.model.PeliculaDrive
@@ -12,29 +11,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
-
-data class CatalogDownloadProgress(
-    val completed: Int,
-    val total: Int,
-    val current: String,
-    val priorityTitle: String = ""
-) {
-    val percent: Int get() = if (total <= 0) 100 else ((completed * 100) / total).coerceIn(0, 100)
-}
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ContentRepository(
     private val context: Context,
     private val onUpdated: () -> Unit,
-    private val onProgress: (CatalogDownloadProgress) -> Unit = {}
 ) {
-    private data class MetadataTask(val url: String, val title: String, val kind: String, val season: Int = 0)
-    private val queueLock = Any()
-    private val pendingMetadataTasks = mutableListOf<MetadataTask>()
-    @Volatile private var priorityTitleKey: String = ""
-    private var metadataTotal = 0
-    private var metadataCompleted = 0
-
-
     companion object {
         const val CATALOG_URL =
             "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/catalog"
@@ -157,22 +140,21 @@ class ContentRepository(
 
                 val catalogJson = downloadCatalog()
 
-                // Mostrar el catálogo nuevo usando inmediatamente los metadatos guardados.
+                // Inventario de vídeo desde el Worker; metadatos visuales desde GitHub.
                 parseCatalog(catalogJson, cachedSynopsis)
-                val metadataManifest = try { downloadMetadataManifest() } catch (_: Exception) {
-                    try { JSONObject(prefs.getString("cache_metadata_manifest", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+                val metadataManifest = try {
+                    downloadMetadataManifest()
+                } catch (e: Exception) {
+                    android.util.Log.w("SegoviaCatalog", "No se pudo actualizar el manifiesto; se usa la última copia", e)
+                    try { JSONObject(prefs.getString("cache_metadata_manifest", "{}") ?: "{}") }
+                    catch (_: Exception) { JSONObject() }
                 }
-                if (metadataManifest.length() > 0) applyMetadataManifest(metadataManifest)
+                if (metadataManifest.length() > 0) {
+                    downloadSynopsisAssets(metadataManifest)
+                    applyMetadataManifest(metadataManifest)
+                }
                 saveCache()
                 onUpdated()
-
-                // Descarga enriquecida en segundo plano: primero pósteres, luego
-                // banners y sinopsis. Nunca descarga archivos de vídeo completos;
-                // conserva intactas las URLs de reproducción del Worker.
-                if (metadataManifest.length() > 0) enqueueManifestDownloads(metadataManifest)
-
-                // Las cinco carpetas sincronizadas por el bot en GitHub son la fuente
-                // única de pósteres, banners y sinopsis. No volvemos a escanear Drive.
 
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -182,129 +164,56 @@ class ContentRepository(
     }
 
     /**
-     * Mueve al frente la ficha seleccionada, aunque esté al final del catálogo.
-     * La descarga que ya está en curso termina y luego continúa con la prioridad nueva.
+     * Trae los textos de sinopsis en paralelo antes de publicar el catálogo.
+     * Los pósteres y banners se cargan por URL al mostrarse; no hace falta
+     * descargar en serie los cientos de recursos de imagen.
      */
-    fun prioritize(title: String) {
-        priorityTitleKey = metadataTitleKey(title)
-        synchronized(queueLock) {
-            pendingMetadataTasks.sortBy { taskPriority(it) }
-        }
-        publishProgress("Priorizando ${title.trim()}", title)
-    }
-
-    private fun taskPriority(task: MetadataTask): Int {
-        val selected = priorityTitleKey.isNotBlank() &&
-            metadataTitleKey(task.title) == priorityTitleKey
-        if (selected) {
-            return when (task.kind) {
-                "poster" -> 0
-                "banner" -> 1
-                else -> 2
-            }
-        }
-        return when (task.kind) {
-            "poster" -> 3
-            "banner" -> 4
-            else -> 5
-        }
-    }
-
-    private fun enqueueManifestDownloads(manifest: JSONObject) {
+    private fun downloadSynopsisAssets(manifest: JSONObject) {
         val files = manifest.optJSONArray("files") ?: JSONArray()
-        val tasksByUrl = LinkedHashMap<String, MetadataTask>()
-
+        val urls = LinkedHashSet<String>()
         for (i in 0 until files.length()) {
             val file = files.optJSONObject(i) ?: continue
-            val path = file.optString("path")
+            if (!file.optString("path").startsWith("sinopsis/")) continue
             val url = file.optString("url").trim()
-            if (url.isBlank()) continue
-
-            val folder = path.substringBefore("/", "")
-            val baseName = path.substringAfter("/", "").substringBeforeLast('.')
-            var title = baseName
-            var seasonNumber = 0
-            val kind = when (folder) {
-                "posters" -> "poster"
-                "posters_temporada" -> {
-                    val match = Regex("(?i)^(.*)-S(\\d{1,2})$").matchEntire(baseName) ?: continue
-                    title = match.groupValues[1]
-                    seasonNumber = match.groupValues[2].toIntOrNull() ?: 0
-                    "poster"
-                }
-                "banners" -> "banner"
-                "sinopsis" -> "synopsis"
-                "sinopsis_temporada" -> {
-                    val match = Regex("(?i)^(.*)-S(\\d{1,2})$").matchEntire(baseName) ?: continue
-                    title = match.groupValues[1]
-                    seasonNumber = match.groupValues[2].toIntOrNull() ?: 0
-                    "synopsis"
-                }
-                else -> continue
-            }
-
-            if (!tasksByUrl.containsKey(url)) {
-                tasksByUrl[url] = MetadataTask(url, title, kind, seasonNumber)
-            }
+            if (url.startsWith("https://")) urls.add(url)
         }
+        if (urls.isEmpty()) return
 
-        synchronized(queueLock) {
-            pendingMetadataTasks.clear()
-            pendingMetadataTasks.addAll(tasksByUrl.values.sortedBy { taskPriority(it) })
-            metadataTotal = pendingMetadataTasks.size
-            metadataCompleted = 0
-        }
-        publishProgress("Preparando pósteres del catálogo", "")
-        thread(name = "segovia-metadata-downloads") { runMetadataQueue(manifest) }
-    }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cache = try {
+            JSONObject(prefs.getString("cache_metadata_synopses", "{}") ?: "{}")
+        } catch (_: Exception) { JSONObject() }
+        val missing = urls.filter { cache.optString(it).isBlank() }
+        if (missing.isEmpty()) return
 
-    private fun runMetadataQueue(manifest: JSONObject) {
-        while (true) {
-            val task = synchronized(queueLock) {
-                if (pendingMetadataTasks.isEmpty()) {
-                    null
-                } else pendingMetadataTasks.removeAt(0)
-            } ?: break
-
-            try {
-                when (task.kind) {
-                    "poster", "banner" -> {
-                        // Glide guarda el recurso descargado en caché de disco.
-                        // Las pantallas continúan usando las URLs originales del manifiesto.
-                        val target = Glide.with(context).downloadOnly().load(task.url).submit()
-                        try { target.get() } finally { Glide.with(context).clear(target) }
-                    }
-                    "synopsis" -> {
-                        val synopsis = fetchMetadataText(task.url)
-                        if (synopsis.isNotBlank()) {
-                            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                            val cache = try {
-                                JSONObject(prefs.getString("cache_metadata_synopses", "{}") ?: "{}")
-                            } catch (_: Exception) { JSONObject() }
-                            cache.put(task.url, synopsis)
-                            prefs.edit().putString("cache_metadata_synopses", cache.toString()).apply()
-                            applyMetadataManifest(manifest)
-                            saveCache()
-                            onUpdated()
-                        }
+        val executor = Executors.newFixedThreadPool(8)
+        try {
+            val futures = missing.map { url ->
+                url to executor.submit<String> {
+                    try { fetchMetadataText(url) }
+                    catch (e: Exception) {
+                        android.util.Log.w("SegoviaCatalog", "No se pudo descargar sinopsis: $url", e)
+                        ""
                     }
                 }
-            } catch (e: Exception) {
-                android.util.Log.w("SegoviaCatalog", "No se pudo precargar ${task.kind}: ${task.url}", e)
             }
-
-            synchronized(queueLock) { metadataCompleted++ }
-            publishProgress("Descargando ${task.kind}: ${task.title}", task.title)
+            for ((url, future) in futures) {
+                try {
+                    val value = future.get(22, TimeUnit.SECONDS).trim()
+                    if (value.isNotBlank()) cache.put(url, value)
+                } catch (e: Exception) {
+                    future.cancel(true)
+                    android.util.Log.w("SegoviaCatalog", "Tiempo agotado descargando sinopsis: $url")
+                }
+            }
+        } finally {
+            executor.shutdownNow()
         }
-        publishProgress("Catálogo preparado", "")
+        prefs.edit().putString("cache_metadata_synopses", cache.toString()).apply()
     }
 
-    private fun publishProgress(message: String, title: String) {
-        val snapshot = synchronized(queueLock) {
-            CatalogDownloadProgress(metadataCompleted, metadataTotal, message, title)
-        }
-        try { onProgress(snapshot) } catch (_: Exception) {}
-    }
+    /** Compatibilidad con las pantallas; ya no hay una cola global de descargas. */
+    fun prioritize(title: String) { }
 
     private fun downloadMetadataManifest(): JSONObject {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
