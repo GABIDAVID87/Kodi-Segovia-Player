@@ -464,15 +464,6 @@ class ContentRepository(
         )
     }
 
-    private fun downloadDirectSynopses(): JSONObject {
-        return try {
-            GoogleDriveSynopsisRepository().downloadSynopsisMap()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            JSONObject()
-        }
-    }
-
     private fun parseCatalog(
         o: JSONObject,
         synopsisMap: JSONObject
