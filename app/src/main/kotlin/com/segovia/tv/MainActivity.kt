@@ -20,6 +20,14 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.segovia.tv.ajustes.PlayerSettingsScreen
 import com.segovia.tv.data.ContentRepository
+import com.segovia.tv.data.CatalogDownloadProgress
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import com.segovia.tv.detalles.MovieDetailsScreen
 import com.segovia.tv.grilla.GridScreen
 import com.segovia.tv.inicio.HomeScreen
@@ -82,6 +90,8 @@ class MainActivity : AppCompatActivity() {
     private var touchTarget: View? = null
     private var googleTvReturnToSeries: SerieDrive? = null
     private var handledGoogleTvIntent = false
+    private var downloadProgressBar: ProgressBar? = null
+    private var downloadProgressText: TextView? = null
 
     override fun onDestroy() {
         super.onDestroy()
@@ -398,14 +408,16 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         player = ExternalPlayerLauncher(this)
         cargarSeguir()
-        repo = ContentRepository(this) {
+        repo = ContentRepository(this, {
             runOnUiThread {
                 repararSeguirViendo()
                 syncWatchNext()
                 when (currentScreen) { "Inicio" -> showHome(); "Peliculas" -> showMovies(); "Series" -> showSeries(); "Kids" -> showKids() }
                 if (!handledGoogleTvIntent) handleGoogleTvIntent(intent)
             }
-        }
+        }, { progress ->
+            runOnUiThread { updateDownloadProgress(progress) }
+        })
         nav = NavigationUi(this, { route -> navigate(route) }, { finishAffinity() })
         grid = GridScreen(this, nav, { null }, repo::displayName, { openMovie(it) }, { openSeries(it) })
         home = HomeScreen(this, nav, { null }, repo::displayName, { repo.peliculas }, { seguir.toList() }, { openContinue(it) }, { openMovie(it) })
@@ -422,6 +434,7 @@ class MainActivity : AppCompatActivity() {
         repararSeguirViendo()
         syncWatchNext()
         showHome()
+        createDownloadProgressPanel()
         handleGoogleTvIntent(intent)
         repo.refreshAsync()
     }
@@ -641,11 +654,55 @@ class MainActivity : AppCompatActivity() {
             addView(android.widget.ProgressBar(this@MainActivity), android.widget.FrameLayout.LayoutParams(-2, -2).apply { gravity = android.view.Gravity.CENTER })
         })
     }
+    private fun createDownloadProgressPanel() {
+        val root = window.decorView as? FrameLayout ?: return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(225, 22, 25, 31))
+                cornerRadius = dp(10).toFloat()
+            }
+            elevation = dp(8).toFloat()
+        }
+        val label = TextView(this).apply {
+            text = "Preparando catálogo..."
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            maxLines = 1
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(40, 190, 110))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.DKGRAY)
+        }
+        panel.addView(label, LinearLayout.LayoutParams(-1, dp(22)))
+        panel.addView(bar, LinearLayout.LayoutParams(-1, dp(5)))
+        val params = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        params.setMargins(dp(18), dp(8), dp(18), 0)
+        root.addView(panel, params)
+        downloadProgressBar = bar
+        downloadProgressText = label
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun updateDownloadProgress(progress: CatalogDownloadProgress) {
+        downloadProgressBar?.progress = progress.percent
+        downloadProgressText?.text = when {
+            progress.total <= 0 -> progress.current
+            progress.completed >= progress.total -> "Catálogo preparado · 100%"
+            else -> "${progress.current} · ${progress.percent}%"
+        }
+    }
+
     private fun showHome() { previousScreen = currentScreen; currentScreen = "Inicio"; peliculaSeleccionada = null; serieSeleccionada = null; home.show() }
     private fun showMovies() { previousScreen = currentScreen; currentScreen = "Peliculas"; peliculas.show(repo.peliculas) }
     private fun showKids() { previousScreen = currentScreen; currentScreen = "Kids"; kids.show(repo.kidsItems) }
     private fun showSeries() { previousScreen = currentScreen; currentScreen = "Series"; series.showGrid(repo.series) { openSeries(it) } }
     private fun openMovie(p: PeliculaDrive) {
+        repo.prioritize(p.titulo)
         if (isSagaMovie(p)) {
             openSaga(p)
             return
@@ -683,7 +740,7 @@ class MainActivity : AppCompatActivity() {
         if (colon > 0) value = value.substring(0, colon).trim()
         return value
     }
-    private fun openSeries(s: SerieDrive) { previousScreen = currentScreen; currentScreen = "DetallesSerie"; serieSeleccionada = s; peliculaSeleccionada = null; series.showDetail(s) }
+    private fun openSeries(s: SerieDrive) { repo.prioritize(s.titulo); previousScreen = currentScreen; currentScreen = "DetallesSerie"; serieSeleccionada = s; peliculaSeleccionada = null; series.showDetail(s) }
     private fun showSettings() { previousScreen = currentScreen; currentScreen = "Ajustes"; settings.show() }
     private fun showPrevious() {
         when (previousScreen) {
