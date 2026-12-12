@@ -208,11 +208,21 @@ class ContentRepository(
     private fun taskPriority(task: MetadataTask): Int {
         val selected = priorityTitleKey.isNotBlank() &&
             metadataTitleKey(task.title) == priorityTitleKey
-        if (selected) return 0
+        // Al entrar en una ficha, sus recursos se descargan antes que el resto:
+        // primero el póster principal y de temporada, luego banner y sinopsis.
+        if (selected) {
+            return when (task.kind) {
+                "poster" -> 0
+                "banner" -> 1
+                else -> 2
+            }
+        }
+        // Sin selección, preparar todos los pósteres del catálogo antes
+        // de banners y sinopsis para que la grilla se vea cuanto antes.
         return when (task.kind) {
-            "poster" -> 1
-            "banner" -> 2
-            else -> 3
+            "poster" -> 3
+            "banner" -> 4
+            else -> 5
         }
     }
 
