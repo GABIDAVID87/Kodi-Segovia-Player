@@ -64,3 +64,5 @@ jobs:
           name: Segovia-Kodi-Player-ARM64
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+# Trigger ARM64 build for the current Segovia TV integration branch.
