@@ -28,9 +28,8 @@ class ContentRepository(
     private val onProgress: (CatalogDownloadProgress) -> Unit = {}
 ) {
     private data class MetadataTask(val url: String, val title: String, val kind: String)
-    private val queueLock = java.lang.Object()
+    private val queueLock = Any()
     private val pendingMetadataTasks = mutableListOf<MetadataTask>()
-    @Volatile private var metadataQueueRunning = false
     @Volatile private var priorityTitleKey: String = ""
     private var metadataTotal = 0
     private var metadataCompleted = 0
@@ -202,7 +201,6 @@ class ContentRepository(
         priorityTitleKey = metadataTitleKey(title)
         synchronized(queueLock) {
             pendingMetadataTasks.sortBy { taskPriority(it) }
-            queueLock.notifyAll()
         }
         publishProgress("Priorizando ${title.trim()}", title)
     }
@@ -252,8 +250,6 @@ class ContentRepository(
             pendingMetadataTasks.addAll(tasksByUrl.values.sortedBy { taskPriority(it) })
             metadataTotal = pendingMetadataTasks.size
             metadataCompleted = 0
-            metadataQueueRunning = true
-            queueLock.notifyAll()
         }
         publishProgress("Preparando pósteres y catálogo", "")
         thread(name = "segovia-metadata-downloads") { runMetadataQueue(manifest) }
@@ -263,7 +259,6 @@ class ContentRepository(
         while (true) {
             val task = synchronized(queueLock) {
                 if (pendingMetadataTasks.isEmpty()) {
-                    metadataQueueRunning = false
                     null
                 } else pendingMetadataTasks.removeAt(0)
             } ?: break
