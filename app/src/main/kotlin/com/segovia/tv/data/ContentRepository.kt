@@ -216,14 +216,15 @@ class ContentRepository(
     private fun applyMetadataManifest(manifest: JSONObject) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val synopsisCache = try { JSONObject(prefs.getString("cache_metadata_synopses", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        // No descargar una sinopsis por cada título durante la carga inicial:
+        // cientos de peticiones HTTP aquí retrasaban onUpdated() y dejaban la
+        // pantalla vacía aunque el catálogo del Worker ya estuviera parseado.
+        // En el primer refresco usamos la caché; las sinopsis del catálogo Worker
+        // se conservan y las sinopsis de episodios incluidas en el manifest son inline.
         fun synopsisFor(item: JSONObject?): String {
             val url = metadataAssetUrl(item)
             if (url.isBlank()) return ""
-            val cached = synopsisCache.optString(url, "").trim()
-            if (cached.isNotBlank()) return cached
-            val downloaded = try { fetchMetadataText(url) } catch (_: Exception) { "" }
-            if (downloaded.isNotBlank()) synopsisCache.put(url, downloaded)
-            return downloaded
+            return synopsisCache.optString(url, "").trim()
         }
         val movieMap = HashMap<String, JSONObject>()
         val movieArray = manifest.optJSONArray("peliculas") ?: JSONArray()
