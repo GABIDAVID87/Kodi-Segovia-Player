@@ -31,6 +31,7 @@ class ContentRepository(
             "Sinopsis no disponible."
 
         private const val PREFS = "segoviatv_cache"
+        private const val METADATA_MANIFEST_URL = "https://raw.githubusercontent.com/GABIDAVID87/Segovia-TV-Metadata/main/manifest.json"
     }
 
     val peliculas = mutableListOf<PeliculaDrive>()
@@ -140,6 +141,10 @@ class ContentRepository(
 
                 // Mostrar el catálogo nuevo usando inmediatamente los metadatos guardados.
                 parseCatalog(catalogJson, cachedSynopsis)
+                val metadataManifest = try { downloadMetadataManifest() } catch (_: Exception) {
+                    try { JSONObject(prefs.getString("cache_metadata_manifest", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+                }
+                if (metadataManifest.length() > 0) applyMetadataManifest(metadataManifest)
                 saveCache()
                 onUpdated()
 
@@ -161,6 +166,7 @@ class ContentRepository(
                         .apply()
 
                     parseCatalog(catalogJson, mergedSynopsis)
+                    if (metadataManifest.length() > 0) applyMetadataManifest(metadataManifest)
                     saveCache()
                     onUpdated()
                 }
@@ -171,6 +177,112 @@ class ContentRepository(
         }
     }
 
+    private fun downloadMetadataManifest(): JSONObject {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val connection = URL(METADATA_MANIFEST_URL).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 45000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        if (connection.responseCode !in 200..299) throw IllegalStateException("Metadata HTTP " + connection.responseCode)
+        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        prefs.edit().putString("cache_metadata_manifest", json.toString()).apply()
+        return json
+    }
+
+    private fun metadataAssetUrl(asset: JSONObject?): String =
+        asset?.optString("url", "")?.trim().orEmpty()
+
+    private fun fetchMetadataText(url: String): String {
+        if (url.isBlank()) return ""
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 20000
+        if (connection.responseCode !in 200..299) return ""
+        return connection.inputStream.bufferedReader().use { it.readText() }.trim()
+    }
+
+    private fun metadataTitleKey(value: String): String {
+        val clean = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\\\p{Mn}+"), "")
+            .trim().removePrefix("#").trim()
+            .replace(Regex("\\\\s*\\\\(\\\\d{4}\\\\)\\\\s*$"), "")
+            .lowercase(java.util.Locale.ROOT)
+        return clean.replace(Regex("[^a-z0-9]"), "")
+    }
+
+    private fun applyMetadataManifest(manifest: JSONObject) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val synopsisCache = try { JSONObject(prefs.getString("cache_metadata_synopses", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        fun synopsisFor(item: JSONObject?): String {
+            val url = metadataAssetUrl(item)
+            if (url.isBlank()) return ""
+            val cached = synopsisCache.optString(url, "").trim()
+            if (cached.isNotBlank()) return cached
+            val downloaded = try { fetchMetadataText(url) } catch (_: Exception) { "" }
+            if (downloaded.isNotBlank()) synopsisCache.put(url, downloaded)
+            return downloaded
+        }
+        val movieMap = HashMap<String, JSONObject>()
+        val movieArray = manifest.optJSONArray("peliculas") ?: JSONArray()
+        for (i in 0 until movieArray.length()) {
+            val item = movieArray.optJSONObject(i) ?: continue
+            val key = metadataTitleKey(item.optString("nombre"))
+            if (key.isNotBlank()) movieMap[key] = item
+        }
+        for (i in peliculas.indices) {
+            val current = peliculas[i]
+            val metadata = movieMap[metadataTitleKey(current.titulo)] ?: continue
+            val poster = metadataAssetUrl(metadata.optJSONObject("poster")).ifBlank { current.posterUrl }
+            val banner = metadataAssetUrl(metadata.optJSONObject("banner")).ifBlank { current.bannerUrl }
+            val synopsis = synopsisFor(metadata.optJSONObject("sinopsis")).ifBlank { current.sinopsis }
+            peliculas[i] = current.copy(posterUrl = poster, bannerUrl = banner, sinopsis = synopsis)
+        }
+        val seriesMap = HashMap<String, JSONObject>()
+        val seriesArray = manifest.optJSONArray("series") ?: JSONArray()
+        for (i in 0 until seriesArray.length()) {
+            val item = seriesArray.optJSONObject(i) ?: continue
+            val key = metadataTitleKey(item.optString("nombre"))
+            if (key.isNotBlank()) seriesMap[key] = item
+        }
+        for (i in series.indices) {
+            val current = series[i]
+            val metadata = seriesMap[metadataTitleKey(current.titulo)] ?: continue
+            val poster = metadataAssetUrl(metadata.optJSONObject("poster")).ifBlank { current.posterUrl }
+            val banner = metadataAssetUrl(metadata.optJSONObject("banner")).ifBlank { current.bannerUrl }
+            val synopsis = synopsisFor(metadata.optJSONObject("sinopsis")).ifBlank { current.sinopsis }
+            val metadataSeasons = metadata.optJSONArray("temporadas") ?: JSONArray()
+            val seasons = current.temporadas.map { season ->
+                var seasonMetadata: JSONObject? = null
+                for (j in 0 until metadataSeasons.length()) {
+                    val candidate = metadataSeasons.optJSONObject(j) ?: continue
+                    if (candidate.optInt("numero", -1) == season.numero) { seasonMetadata = candidate; break }
+                }
+                if (seasonMetadata == null) season else {
+                    val seasonPoster = metadataAssetUrl(seasonMetadata.optJSONObject("poster")).ifBlank { season.posterUrl }
+                    val episodes = seasonMetadata.optJSONArray("episodios") ?: JSONArray()
+                    val episodeByNumber = HashMap<Int, JSONObject>()
+                    for (k in 0 until episodes.length()) {
+                        val episode = episodes.optJSONObject(k) ?: continue
+                        val number = episode.optString("numero", "").toIntOrNull() ?: continue
+                        episodeByNumber[number] = episode
+                    }
+                    val updatedEpisodes = season.capitulos.mapIndexed { index, chapter ->
+                        val match = Regex("(?i)S\\\\d{1,2}E(\\\\d{1,3})").find(chapter.titulo)
+                        val localNumber = match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: (index + 1)
+                        val episode = episodeByNumber[localNumber] ?: episodes.optJSONObject(index)
+                        val episodeSynopsis = episode?.optString("sinopsis", "")?.trim().orEmpty()
+                        if (episodeSynopsis.isBlank()) chapter else chapter.copy(sinopsis = episodeSynopsis)
+                    }
+                    season.copy(posterUrl = seasonPoster, capitulos = updatedEpisodes)
+                }
+            }
+            series[i] = current.copy(posterUrl = poster, bannerUrl = banner, sinopsis = synopsis, temporadas = seasons)
+        }
+        prefs.edit().putString("cache_metadata_synopses", synopsisCache.toString()).apply()
+    }
     private fun downloadCatalog(): JSONObject {
 
         val c =
