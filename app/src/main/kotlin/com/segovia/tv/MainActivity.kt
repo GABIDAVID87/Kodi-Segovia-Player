@@ -692,8 +692,12 @@ class MainActivity : AppCompatActivity() {
         downloadProgressBar?.progress = progress.percent
         downloadProgressText?.text = when {
             progress.total <= 0 -> progress.current
-            progress.completed >= progress.total -> "Catálogo preparado · 100%"
-            else -> "${progress.current} · ${progress.percent}%"
+            progress.completed >= progress.total -> "Catálogo preparado · ${progress.total}/${progress.total} · 100%"
+            else -> buildString {
+                append("${progress.completed}/${progress.total} · ${progress.percent}%")
+                if (progress.current.isNotBlank()) append(" · ${progress.current}")
+                if (progress.priorityTitle.isNotBlank()) append(" · Prioridad: ${progress.priorityTitle}")
+            }
         }
     }
 
