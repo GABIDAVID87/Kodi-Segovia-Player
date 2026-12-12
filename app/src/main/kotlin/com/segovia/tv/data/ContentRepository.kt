@@ -206,9 +206,9 @@ class ContentRepository(
 
     private fun metadataTitleKey(value: String): String {
         val clean = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\\\p{Mn}+"), "")
+            .replace(Regex("\\p{Mn}+"), "")
             .trim().removePrefix("#").trim()
-            .replace(Regex("\\\\s*\\\\(\\\\d{4}\\\\)\\\\s*$"), "")
+            .replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "")
             .lowercase(java.util.Locale.ROOT)
         return clean.replace(Regex("[^a-z0-9]"), "")
     }
@@ -270,7 +270,7 @@ class ContentRepository(
                         episodeByNumber[number] = episode
                     }
                     val updatedEpisodes = season.capitulos.mapIndexed { index, chapter ->
-                        val match = Regex("(?i)S\\\\d{1,2}E(\\\\d{1,3})").find(chapter.titulo)
+                        val match = Regex("(?i)S\\d{1,2}E(\\d{1,3})").find(chapter.titulo)
                         val localNumber = match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: (index + 1)
                         val episode = episodeByNumber[localNumber] ?: episodes.optJSONObject(index)
                         val episodeSynopsis = episode?.optString("sinopsis", "")?.trim().orEmpty()
