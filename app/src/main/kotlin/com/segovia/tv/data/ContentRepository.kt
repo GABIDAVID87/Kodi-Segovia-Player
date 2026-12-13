@@ -262,16 +262,20 @@ class ContentRepository(
                 synopsisMap
             )
 
+        // El Worker entrega Kids como un objeto independiente:
+        // kids.peliculas y kids.series. Se procesa con los mismos
+        // parsers y el mismo mapa de pósteres, banners y sinopsis.
+        val kidsObject = o.optJSONObject("kids") ?: JSONObject()
+
         val nk =
             parseMovies(
-                o.optJSONArray("kids") ?: JSONArray(),
+                kidsObject.optJSONArray("peliculas") ?: JSONArray(),
                 synopsisMap
             )
 
         val nks =
             parseSeries(
-                o.optJSONArray("kidsSeries")
-                    ?: JSONArray(),
+                kidsObject.optJSONArray("series") ?: JSONArray(),
                 synopsisMap
             )
 
