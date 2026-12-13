@@ -48,6 +48,10 @@ class ContentRepository(
             Context.MODE_PRIVATE
         )
 
+        if (!p.getBoolean("cache_metadata_ready", false)) {
+            return false
+        }
+
         val cp = p.getString("cache_pelis", null)
         val ck = p.getString("cache_kids", null)
         val cs = p.getString("cache_series", null)
@@ -131,45 +135,58 @@ class ContentRepository(
             try {
                 val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-                // Reutilizar primero las sinopsis guardadas. Así, un catálogo nuevo no
-                // borra las sinopsis de las series mientras se actualiza Google Drive.
                 val cachedSynopsis = try {
                     JSONObject(prefs.getString("cache_synopsis_map", "{}") ?: "{}")
                 } catch (_: Exception) {
                     JSONObject()
                 }
+                val cacheWasComplete = prefs.getBoolean("cache_metadata_ready", false)
 
+                // Descargar primero las dos fuentes. No publicar el catálogo de vídeos
+                // hasta tener el mapa de metadatos que permite unir pósteres, banners
+                // y sinopsis por nombre.
                 val catalogJson = downloadCatalog()
+                val freshMetadata = downloadDirectSynopses()
 
-                // Mostrar el catálogo nuevo usando inmediatamente los metadatos guardados.
-                parseCatalog(catalogJson, cachedSynopsis)
+                val mergedMetadata = JSONObject(cachedSynopsis.toString())
+                val keys = freshMetadata.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    mergedMetadata.put(key, freshMetadata.get(key))
+                }
+
+                if (mergedMetadata.length() == 0 ||
+                    (freshMetadata.length() == 0 && !cacheWasComplete)
+                ) {
+                    android.util.Log.e(
+                        "SegoviaMetadata",
+                        "Catálogo no publicado: no hay metadatos completos disponibles. " +
+                            "Se conserva la última versión válida."
+                    )
+                    return@thread
+                }
+
+                // Guardar el mapa completo antes de crear/publicar las listas.
+                prefs.edit()
+                    .putString("cache_synopsis_map", mergedMetadata.toString())
+                    .putBoolean("cache_metadata_ready", true)
+                    .apply()
+
+                parseCatalog(catalogJson, mergedMetadata)
                 saveCache()
                 onUpdated()
 
-                // Actualizar metadatos en segundo plano. Solo sustituir la caché si
-                // la descarga devuelve datos válidos; una respuesta vacía no borra nada.
-                val freshSynopsis = downloadDirectSynopses()
-                if (freshSynopsis.length() > 0) {
-                    // Fusionar en vez de reemplazar: si Drive falla al devolver algún
-                    // archivo, conservamos las sinopsis que ya estaban disponibles.
-                    val mergedSynopsis = JSONObject(cachedSynopsis.toString())
-                    val keys = freshSynopsis.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        mergedSynopsis.put(key, freshSynopsis.get(key))
-                    }
-
-                    prefs.edit()
-                        .putString("cache_synopsis_map", mergedSynopsis.toString())
-                        .apply()
-
-                    parseCatalog(catalogJson, mergedSynopsis)
-                    saveCache()
-                    onUpdated()
-                }
+                android.util.Log.i(
+                    "SegoviaMetadata",
+                    "Catálogo unido y publicado: ${peliculas.size} películas, " +
+                        "${series.size} series, ${mergedMetadata.length()} claves de metadatos."
+                )
             } catch (e: Exception) {
-                e.printStackTrace()
-                // Si falla la red, se conserva el último catálogo y las sinopsis guardadas.
+                android.util.Log.e(
+                    "SegoviaMetadata",
+                    "No se pudo unir el catálogo con los metadatos; se conserva la última versión válida.",
+                    e
+                )
             }
         }
     }
@@ -840,6 +857,7 @@ class ContentRepository(
                 "cache_kids_series",
                 cks.toString()
             )
+            .putBoolean("cache_metadata_ready", true)
             .apply()
     }
 
