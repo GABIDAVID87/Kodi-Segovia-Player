@@ -61,12 +61,13 @@ internal class GoogleDriveMetadataBridge {
             executor.shutdown()
         }
 
+        val fileCount = manifest.optInt("filesCount")
+        val movieCount = manifest.optJSONArray("peliculas")?.length() ?: 0
+        val seriesCount = manifest.optJSONArray("series")?.length() ?: 0
         Log.i(
             TAG,
-            "Manifiesto cargado: ${manifest.optInt("filesCount")} archivos, " +
-                "${(manifest.optJSONArray("peliculas")?.length() ?: 0)} películas, " +
-                "${(manifest.optJSONArray("series")?.length() ?: 0)} series, " +
-                "${result.length()} claves de metadatos"
+            "Manifiesto cargado: $fileCount archivos, $movieCount películas, " +
+                "$seriesCount series, ${result.length()} claves de metadatos"
         )
         return result
     }
