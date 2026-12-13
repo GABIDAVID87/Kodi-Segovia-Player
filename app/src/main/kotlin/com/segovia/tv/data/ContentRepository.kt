@@ -303,11 +303,11 @@ class ContentRepository(
                 a.optJSONObject(i)
                     ?: continue
 
-            val titulo =
-                o.optString(
-                    "titulo",
-                    o.optString("t")
-                )
+            // El Worker nuevo entrega "nombre"; se mantienen alias antiguos.
+            val titulo = o.optString(
+                "nombre",
+                o.optString("titulo", o.optString("t"))
+            ).trim()
 
             val poster =
                 findDirectAsset(synopsisMap, "poster:", titulo)
@@ -328,7 +328,7 @@ class ContentRepository(
                 ?: SYNOPSIS_DEFAULT
 
             val stream = catalogStreamUrl(
-                o.optString("streamUrl", o.optString("u")),
+                o.optString("url", o.optString("streamUrl", o.optString("u"))),
                 o.optString("id")
             )
 
@@ -367,11 +367,11 @@ class ContentRepository(
                 a.optJSONObject(i)
                     ?: continue
 
-            val tituloOriginal =
-                o.optString(
-                    "titulo",
-                    o.optString("t")
-                )
+            // El catálogo liviano identifica la serie mediante "nombre".
+            val tituloOriginal = o.optString(
+                "nombre",
+                o.optString("titulo", o.optString("t"))
+            )
 
             // El # identifica internamente una serie especial.
             // Nunca debe mostrarse en la interfaz.
@@ -491,7 +491,7 @@ class ContentRepository(
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
             val seasonNum = o.optInt("numero", o.optInt("n", i + 1))
-            val seasonTitle = o.optString("titulo", o.optString("t", "Temporada ${i + 1}"))
+            val seasonTitle = o.optString("nombre", o.optString("titulo", o.optString("t", "Temporada ${i + 1}")))
             val seasonKey = "$cleanSerieName-s${String.format("%02d", seasonNum)}"
             val seasonKeyAlt = "$cleanSerieName-s$seasonNum"
             var seasonDataObject: JSONObject? = null
@@ -579,7 +579,11 @@ class ContentRepository(
             }
 
             val caps = mutableListOf<Capitulo>()
-            val ca = o.optJSONArray("capitulos") ?: o.optJSONArray("caps") ?: JSONArray()
+            // El Worker nuevo usa "episodios"; se aceptan también los nombres anteriores.
+            val ca = o.optJSONArray("episodios")
+                ?: o.optJSONArray("capitulos")
+                ?: o.optJSONArray("caps")
+                ?: JSONArray()
             val episodeRegex = Regex("S(\\d+)E(\\d+)", RegexOption.IGNORE_CASE)
             val specialEpisodeKeys = mutableListOf<String>()
 
@@ -603,13 +607,21 @@ class ContentRepository(
 
             for (j in 0 until ca.length()) {
                 val c = ca.optJSONObject(j) ?: continue
-                val tituloCatalogo = c.optString("titulo", c.optString("t"))
+                // El Worker entrega nombre visible, archivo original y código SxxExx.
+                val codigoCatalogo = c.optString("codigo").trim()
+                val tituloCatalogo = c.optString(
+                    "nombre",
+                    c.optString("titulo", c.optString("archivo", c.optString("t")))
+                ).trim()
                 val streamUrl = catalogStreamUrl(
-                    c.optString("streamUrl", c.optString("u")),
+                    c.optString("url", c.optString("streamUrl", c.optString("u"))),
                     c.optString("id")
                 )
-                var episodioReal = episodeRegex.find(streamUrl)?.groupValues?.getOrNull(2)?.toIntOrNull()
+                var episodioReal = episodeRegex.find(codigoCatalogo)?.groupValues?.getOrNull(2)?.toIntOrNull()
+                    ?: c.optInt("numero", 0).takeIf { it > 0 }
                     ?: episodeRegex.find(tituloCatalogo)?.groupValues?.getOrNull(2)?.toIntOrNull()
+                    ?: episodeRegex.find(c.optString("archivo"))?.groupValues?.getOrNull(2)?.toIntOrNull()
+                    ?: episodeRegex.find(streamUrl)?.groupValues?.getOrNull(2)?.toIntOrNull()
 
                 // En series especiales la clave del JSON manda. Los videos pueden
                 // llamarse E01 dentro de cada temporada, aunque el episodio real sea 36.
