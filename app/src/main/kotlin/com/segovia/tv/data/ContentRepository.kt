@@ -11,13 +11,12 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class ContentRepository(
     private val context: Context,
-    private val onUpdated: () -> Unit,
+    private val onUpdated: () -> Unit
 ) {
+
     companion object {
         const val CATALOG_URL =
             "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/catalog"
@@ -32,13 +31,15 @@ class ContentRepository(
             "Sinopsis no disponible."
 
         private const val PREFS = "segoviatv_cache"
-        private const val METADATA_MANIFEST_URL = "https://raw.githubusercontent.com/GABIDAVID87/Segovia-TV-Metadata/main/manifest.json"
     }
 
     val peliculas = mutableListOf<PeliculaDrive>()
     val kids = mutableListOf<PeliculaDrive>()
     val kidsItems = mutableListOf<KidsItem>()
     val series = mutableListOf<SerieDrive>()
+
+    // Compatibilidad con la navegación de la aplicación Kodi.
+    fun prioritize(title: String) { }
 
     fun loadCache(): Boolean {
 
@@ -140,22 +141,32 @@ class ContentRepository(
 
                 val catalogJson = downloadCatalog()
 
-                // Inventario de vídeo desde el Worker; metadatos visuales desde GitHub.
+                // Mostrar el catálogo nuevo usando inmediatamente los metadatos guardados.
                 parseCatalog(catalogJson, cachedSynopsis)
-                val metadataManifest = try {
-                    downloadMetadataManifest()
-                } catch (e: Exception) {
-                    android.util.Log.w("SegoviaCatalog", "No se pudo actualizar el manifiesto; se usa la última copia", e)
-                    try { JSONObject(prefs.getString("cache_metadata_manifest", "{}") ?: "{}") }
-                    catch (_: Exception) { JSONObject() }
-                }
-                if (metadataManifest.length() > 0) {
-                    downloadSynopsisAssets(metadataManifest)
-                    applyMetadataManifest(metadataManifest)
-                }
                 saveCache()
                 onUpdated()
 
+                // Actualizar metadatos en segundo plano. Solo sustituir la caché si
+                // la descarga devuelve datos válidos; una respuesta vacía no borra nada.
+                val freshSynopsis = downloadDirectSynopses()
+                if (freshSynopsis.length() > 0) {
+                    // Fusionar en vez de reemplazar: si Drive falla al devolver algún
+                    // archivo, conservamos las sinopsis que ya estaban disponibles.
+                    val mergedSynopsis = JSONObject(cachedSynopsis.toString())
+                    val keys = freshSynopsis.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        mergedSynopsis.put(key, freshSynopsis.get(key))
+                    }
+
+                    prefs.edit()
+                        .putString("cache_synopsis_map", mergedSynopsis.toString())
+                        .apply()
+
+                    parseCatalog(catalogJson, mergedSynopsis)
+                    saveCache()
+                    onUpdated()
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
                 // Si falla la red, se conserva el último catálogo y las sinopsis guardadas.
@@ -163,269 +174,19 @@ class ContentRepository(
         }
     }
 
-    /**
-     * Trae los textos de sinopsis en paralelo antes de publicar el catálogo.
-     * Los pósteres y banners se cargan por URL al mostrarse; no hace falta
-     * descargar en serie los cientos de recursos de imagen.
-     */
-    private fun downloadSynopsisAssets(manifest: JSONObject) {
-        val files = manifest.optJSONArray("files") ?: JSONArray()
-        val urls = LinkedHashSet<String>()
-        for (i in 0 until files.length()) {
-            val file = files.optJSONObject(i) ?: continue
-            if (!file.optString("path").startsWith("sinopsis/")) continue
-            val url = file.optString("url").trim()
-            if (url.startsWith("https://")) urls.add(url)
-        }
-        if (urls.isEmpty()) return
-
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val cache = try {
-            JSONObject(prefs.getString("cache_metadata_synopses", "{}") ?: "{}")
-        } catch (_: Exception) { JSONObject() }
-        val missing = urls.filter { cache.optString(it).isBlank() }
-        if (missing.isEmpty()) return
-
-        val executor = Executors.newFixedThreadPool(8)
-        try {
-            val futures = missing.map { url ->
-                url to executor.submit<String> {
-                    try { fetchMetadataText(url) }
-                    catch (e: Exception) {
-                        android.util.Log.w("SegoviaCatalog", "No se pudo descargar sinopsis: $url", e)
-                        ""
-                    }
-                }
-            }
-            for ((url, future) in futures) {
-                try {
-                    val value = future.get(22, TimeUnit.SECONDS).trim()
-                    if (value.isNotBlank()) cache.put(url, value)
-                } catch (e: Exception) {
-                    future.cancel(true)
-                    android.util.Log.w("SegoviaCatalog", "Tiempo agotado descargando sinopsis: $url")
-                }
-            }
-        } finally {
-            executor.shutdownNow()
-        }
-        prefs.edit().putString("cache_metadata_synopses", cache.toString()).apply()
-    }
-
-    /** Compatibilidad con las pantallas; ya no hay una cola global de descargas. */
-    fun prioritize(title: String) { }
-
-    private fun downloadMetadataManifest(): JSONObject {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val connection = URL(METADATA_MANIFEST_URL).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 15000
-        connection.readTimeout = 45000
-        connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("Cache-Control", "no-cache")
-        if (connection.responseCode !in 200..299) throw IllegalStateException("Metadata HTTP " + connection.responseCode)
-        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        prefs.edit().putString("cache_metadata_manifest", json.toString()).apply()
-        return json
-    }
-
-    private fun metadataAssetUrl(asset: JSONObject?): String =
-        asset?.optString("url", "")?.trim().orEmpty()
-
-    private fun fetchMetadataText(url: String): String {
-        if (url.isBlank()) return ""
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 12000
-        connection.readTimeout = 20000
-        if (connection.responseCode !in 200..299) return ""
-        return connection.inputStream.bufferedReader().use { it.readText() }.trim()
-    }
-
-    private fun metadataTitleKey(value: String): String {
-        val clean = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .trim().removePrefix("#").trim()
-            .replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "")
-            .lowercase(java.util.Locale.ROOT)
-        return clean.replace(Regex("[^a-z0-9]"), "")
-    }
-
-    private fun metadataFiles(manifest: JSONObject): JSONArray =
-        manifest.optJSONArray("files") ?: JSONArray()
-
-    private fun metadataFileTitle(file: JSONObject, folder: String): Pair<String, Int> {
-        val path = file.optString("path")
-        val base = path.substringAfter("$folder/", "").substringBeforeLast('.')
-        if (folder == "posters_temporada" || folder == "sinopsis_temporada") {
-            val match = Regex("(?i)^(.*)-S(\\d{1,2})$").matchEntire(base)
-            if (match != null) return match.groupValues[1] to (match.groupValues[2].toIntOrNull() ?: 0)
-        }
-        return base to 0
-    }
-
-    private fun findMetadataFile(
-        files: JSONArray,
-        folder: String,
-        title: String,
-        season: Int = 0
-    ): JSONObject? {
-        val wanted = metadataTitleKey(title)
-        if (wanted.isBlank()) return null
-        for (i in 0 until files.length()) {
-            val file = files.optJSONObject(i) ?: continue
-            if (!file.optString("path").startsWith("$folder/")) continue
-            val (fileTitle, fileSeason) = metadataFileTitle(file, folder)
-            if (metadataTitleKey(fileTitle) == wanted && (season == 0 || fileSeason == season)) {
-                return file
+    private fun catalogStreamUrl(rawUrl: String, driveId: String): String {
+        val value = rawUrl.trim()
+        if (value.startsWith("https://") || value.startsWith("http://")) return value
+        val id = driveId.trim().ifBlank {
+            when {
+                value.startsWith("/video?") -> return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev$value"
+                value.startsWith("video?") -> return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/$value"
+                else -> value
             }
         }
-        return null
-    }
-
-    private fun metadataFileUrl(file: JSONObject?): String =
-        file?.optString("url", "")?.trim().orEmpty()
-
-    private fun cachedMetadataText(file: JSONObject?, cache: JSONObject): String {
-        val url = metadataFileUrl(file)
-        return if (url.isBlank()) "" else cache.optString(url, "").trim()
-    }
-
-    private fun metadataCatalogEntry(
-        manifest: JSONObject,
-        collection: String,
-        title: String
-    ): JSONObject? {
-        val wanted = metadataTitleKey(title)
-        if (wanted.isBlank()) return null
-        val entries = manifest.optJSONArray(collection) ?: JSONArray()
-        for (i in 0 until entries.length()) {
-            val entry = entries.optJSONObject(i) ?: continue
-            val name = entry.optString("nombre", entry.optString("titulo")).trim()
-            if (metadataTitleKey(name) == wanted) return entry
-        }
-        return null
-    }
-
-    private fun metadataEntryAssetUrl(entry: JSONObject?, field: String): String {
-        if (entry == null) return ""
-        val value = entry.opt(field)
-        return when (value) {
-            is JSONObject -> value.optString("url", "").trim()
-            is String -> value.trim()
-            else -> ""
-        }
-    }
-
-    private fun cachedSynopsis(url: String, cache: JSONObject): String =
-        if (url.isBlank()) "" else cache.optString(url, "").trim()
-
-    private fun episodeNumberKey(value: String): String {
-        val match = Regex("(?i)(?:S\\d{1,2}E)?(\\d{1,4})$").find(value.trim())
-        return match?.groupValues?.getOrNull(1)?.toIntOrNull()?.toString().orEmpty()
-    }
-
-    private fun applyMetadataManifest(manifest: JSONObject) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val synopsisCache = try {
-            JSONObject(prefs.getString("cache_metadata_synopses", "{}") ?: "{}")
-        } catch (_: Exception) { JSONObject() }
-        val files = metadataFiles(manifest)
-
-        fun applyMovie(current: PeliculaDrive): PeliculaDrive {
-            val entry = metadataCatalogEntry(manifest, "peliculas", current.titulo)
-            val poster = metadataEntryAssetUrl(entry, "poster")
-                .ifBlank { metadataFileUrl(findMetadataFile(files, "posters", current.titulo)) }
-                .ifBlank { current.posterUrl }
-            val banner = metadataEntryAssetUrl(entry, "banner")
-                .ifBlank { metadataFileUrl(findMetadataFile(files, "banners", current.titulo)) }
-                .ifBlank { current.bannerUrl }
-            val synopsisUrl = metadataEntryAssetUrl(entry, "sinopsis")
-                .ifBlank { metadataFileUrl(findMetadataFile(files, "sinopsis", current.titulo)) }
-            val synopsis = cachedSynopsis(synopsisUrl, synopsisCache).ifBlank { current.sinopsis }
-            return current.copy(posterUrl = poster, bannerUrl = banner, sinopsis = synopsis)
-        }
-
-        for (i in peliculas.indices) peliculas[i] = applyMovie(peliculas[i])
-        for (i in kids.indices) kids[i] = applyMovie(kids[i])
-
-        for (i in kidsItems.indices) {
-            when (val item = kidsItems[i]) {
-                is KidsItem.Movie -> kidsItems[i] = KidsItem.Movie(applyMovie(item.data))
-                is KidsItem.Series -> kidsItems[i] =
-                    KidsItem.Series(applySeries(item.data, manifest, files, synopsisCache))
-            }
-        }
-
-        for (i in series.indices) {
-            series[i] = applySeries(series[i], manifest, files, synopsisCache)
-        }
-        prefs.edit().putString("cache_metadata_synopses", synopsisCache.toString()).apply()
-    }
-
-    private fun applySeries(
-        current: SerieDrive,
-        manifest: JSONObject,
-        files: JSONArray,
-        synopsisCache: JSONObject
-    ): SerieDrive {
-        val entry = metadataCatalogEntry(manifest, "series", current.titulo)
-        val poster = metadataEntryAssetUrl(entry, "poster")
-            .ifBlank { metadataFileUrl(findMetadataFile(files, "posters", current.titulo)) }
-            .ifBlank { current.posterUrl }
-        val banner = metadataEntryAssetUrl(entry, "banner")
-            .ifBlank { metadataFileUrl(findMetadataFile(files, "banners", current.titulo)) }
-            .ifBlank { current.bannerUrl }
-        val synopsisUrl = metadataEntryAssetUrl(entry, "sinopsis")
-            .ifBlank { metadataFileUrl(findMetadataFile(files, "sinopsis", current.titulo)) }
-        val synopsis = cachedSynopsis(synopsisUrl, synopsisCache).ifBlank { current.sinopsis }
-
-        val metadataSeasons = entry?.optJSONArray("temporadas") ?: JSONArray()
-        val seasons = current.temporadas.map { season ->
-            var seasonEntry: JSONObject? = null
-            for (i in 0 until metadataSeasons.length()) {
-                val candidate = metadataSeasons.optJSONObject(i) ?: continue
-                if (candidate.optInt("numero", -1) == season.numero) {
-                    seasonEntry = candidate
-                    break
-                }
-            }
-
-            val seasonPoster = metadataEntryAssetUrl(seasonEntry, "poster")
-                .ifBlank {
-                    metadataFileUrl(
-                        findMetadataFile(files, "posters_temporada", current.titulo, season.numero)
-                    )
-                }
-                .ifBlank { season.posterUrl }
-
-            val episodeEntries = seasonEntry?.optJSONArray("episodios") ?: JSONArray()
-            val episodeSynopsisByNumber = HashMap<String, String>()
-            for (i in 0 until episodeEntries.length()) {
-                val episode = episodeEntries.optJSONObject(i) ?: continue
-                val number = episodeNumberKey(episode.optString("numero"))
-                val text = episode.optString("sinopsis").trim()
-                if (number.isNotBlank() && text.isNotBlank()) {
-                    episodeSynopsisByNumber[number] = text
-                }
-            }
-
-            val updatedEpisodes = season.capitulos.mapIndexed { index, chapter ->
-                val fromTitle = Regex("(?i)S\\d{1,2}E(\\d{1,4})")
-                    .find(chapter.titulo)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                val number = (fromTitle ?: (index + 1)).toString()
-                val episodeSynopsis = episodeSynopsisByNumber[number].orEmpty()
-                if (episodeSynopsis.isBlank()) chapter else chapter.copy(sinopsis = episodeSynopsis)
-            }
-            season.copy(posterUrl = seasonPoster, capitulos = updatedEpisodes)
-        }
-
-        return current.copy(
-            posterUrl = poster,
-            bannerUrl = banner,
-            sinopsis = synopsis,
-            temporadas = seasons
-        )
+        if (id.isBlank()) return ""
+        return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/video?id=" +
+            android.net.Uri.encode(id)
     }
 
     private fun downloadCatalog(): JSONObject {
@@ -462,6 +223,15 @@ class ContentRepository(
                     it.readText()
                 }
         )
+    }
+
+    private fun downloadDirectSynopses(): JSONObject {
+        return try {
+            GoogleDriveSynopsisRepository().downloadSynopsisMap()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            JSONObject()
+        }
     }
 
     private fun parseCatalog(
@@ -519,25 +289,6 @@ class ContentRepository(
         series.addAll(ns)
     }
 
-    /**
-     * El Worker entrega el identificador de Google Drive (id), no una URL
-     * completa. La reproducción siempre pasa por el proxy /video?id=.
-     */
-    private fun catalogStreamUrl(rawUrl: String, driveId: String): String {
-        val value = rawUrl.trim()
-        if (value.startsWith("https://") || value.startsWith("http://")) return value
-        val id = driveId.trim().ifBlank {
-            when {
-                value.startsWith("/video?") -> return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev$value"
-                value.startsWith("video?") -> return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/$value"
-                else -> value
-            }
-        }
-        if (id.isBlank()) return ""
-        return "https://segovia-tv-proxy.guadianesgalaxi.workers.dev/video?id=" +
-            android.net.Uri.encode(id)
-    }
-
     private fun parseMovies(
         a: JSONArray,
         synopsisMap: JSONObject? = null
@@ -552,10 +303,11 @@ class ContentRepository(
                 a.optJSONObject(i)
                     ?: continue
 
-            val titulo = o.optString("titulo")
-                .ifBlank { o.optString("nombre") }
-                .ifBlank { o.optString("t") }
-                .trim()
+            val titulo =
+                o.optString(
+                    "titulo",
+                    o.optString("t")
+                )
 
             val poster =
                 o.optString(
@@ -580,7 +332,7 @@ class ContentRepository(
                 ?: SYNOPSIS_DEFAULT
 
             val stream = catalogStreamUrl(
-                o.optString("streamUrl").ifBlank { o.optString("u") },
+                o.optString("streamUrl", o.optString("u")),
                 o.optString("id")
             )
 
@@ -619,9 +371,11 @@ class ContentRepository(
                 a.optJSONObject(i)
                     ?: continue
 
-            val tituloOriginal = o.optString("titulo")
-                .ifBlank { o.optString("nombre") }
-                .ifBlank { o.optString("t") }
+            val tituloOriginal =
+                o.optString(
+                    "titulo",
+                    o.optString("t")
+                )
 
             // El # identifica internamente una serie especial.
             // Nunca debe mostrarse en la interfaz.
@@ -744,10 +498,8 @@ class ContentRepository(
 
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
-            val seasonName = o.optString("titulo").ifBlank { o.optString("nombre") }.ifBlank { o.optString("t") }
-            val seasonNum = o.optInt("numero", o.optInt("n",
-                Regex("(\\d+)").find(seasonName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: (i + 1)))
-            val seasonTitle = seasonName.ifBlank { "Temporada ${seasonNum}" }
+            val seasonNum = o.optInt("numero", o.optInt("n", i + 1))
+            val seasonTitle = o.optString("titulo", o.optString("t", "Temporada ${i + 1}"))
             val seasonKey = "$cleanSerieName-s${String.format("%02d", seasonNum)}"
             val seasonKeyAlt = "$cleanSerieName-s$seasonNum"
             var seasonDataObject: JSONObject? = null
@@ -835,10 +587,7 @@ class ContentRepository(
             }
 
             val caps = mutableListOf<Capitulo>()
-            val ca = o.optJSONArray("capitulos")
-                ?: o.optJSONArray("episodios")
-                ?: o.optJSONArray("caps")
-                ?: JSONArray()
+            val ca = o.optJSONArray("capitulos") ?: o.optJSONArray("caps") ?: JSONArray()
             val episodeRegex = Regex("S(\\d+)E(\\d+)", RegexOption.IGNORE_CASE)
             val specialEpisodeKeys = mutableListOf<String>()
 
@@ -862,11 +611,9 @@ class ContentRepository(
 
             for (j in 0 until ca.length()) {
                 val c = ca.optJSONObject(j) ?: continue
-                val tituloCatalogo = c.optString("titulo")
-                    .ifBlank { c.optString("nombre") }
-                    .ifBlank { c.optString("t") }
+                val tituloCatalogo = c.optString("titulo", c.optString("t"))
                 val streamUrl = catalogStreamUrl(
-                    c.optString("streamUrl").ifBlank { c.optString("u") },
+                    c.optString("streamUrl", c.optString("u")),
                     c.optString("id")
                 )
                 var episodioReal = episodeRegex.find(streamUrl)?.groupValues?.getOrNull(2)?.toIntOrNull()
