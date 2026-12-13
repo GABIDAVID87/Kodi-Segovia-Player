@@ -227,9 +227,9 @@ class ContentRepository(
 
     private fun downloadDirectSynopses(): JSONObject {
         return try {
-            GoogleDriveSynopsisRepository().downloadSynopsisMap()
+            GoogleDriveMetadataBridge().downloadMetadataMap()
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("SegoviaMetadata", "No se pudieron descargar los metadatos de Google Drive", e)
             JSONObject()
         }
     }
@@ -310,20 +310,16 @@ class ContentRepository(
                 )
 
             val poster =
-                o.optString(
-                    "posterUrl",
-                    o.optString("p")
-                ).ifBlank {
-                    POSTER_DEFAULT
-                }
+                findDirectAsset(synopsisMap, "poster:", titulo)
+                    ?: o.optString("posterUrl", o.optString("p"))
+                        .takeIf { it.isNotBlank() }
+                    ?: POSTER_DEFAULT
 
             val banner =
-                o.optString(
-                    "bannerUrl",
-                    o.optString("b")
-                ).ifBlank {
-                    BANNER_DEFAULT
-                }
+                findDirectAsset(synopsisMap, "banner:", titulo)
+                    ?: o.optString("bannerUrl", o.optString("b"))
+                        .takeIf { it.isNotBlank() }
+                    ?: BANNER_DEFAULT
 
             val catalogSynopsis = o.optString("sinopsis", o.optString("s")).trim()
             val directSynopsis = findDirectSynopsis(synopsisMap, titulo)
@@ -389,12 +385,10 @@ class ContentRepository(
             // La temporada puede usarlo como fallback, pero no se fija
             // permanentemente a él.
             val poster =
-                o.optString(
-                    "posterUrl",
-                    o.optString("p")
-                ).ifBlank {
-                    POSTER_DEFAULT
-                }
+                findDirectAsset(synopsisMap, "poster:", titulo)
+                    ?: o.optString("posterUrl", o.optString("p"))
+                        .takeIf { it.isNotBlank() }
+                    ?: POSTER_DEFAULT
 
             val temporadas =
                 parseTemporadas(
@@ -407,12 +401,10 @@ class ContentRepository(
                 )
 
             val banner =
-                o.optString(
-                    "bannerUrl",
-                    o.optString("b")
-                ).ifBlank {
-                    BANNER_DEFAULT
-                }
+                findDirectAsset(synopsisMap, "banner:", titulo)
+                    ?: o.optString("bannerUrl", o.optString("b"))
+                        .takeIf { it.isNotBlank() }
+                    ?: BANNER_DEFAULT
 
             val catalogSynopsis = o.optString("sinopsis", o.optString("s")).trim()
             val directSynopsis = findDirectSynopsis(synopsisMap, titulo)
@@ -687,24 +679,19 @@ class ContentRepository(
         return list
     }
 
-    private fun findDirectPoster(map: JSONObject?, seasonKey: String): String? {
-        if (map == null || seasonKey.isBlank()) return null
-        fun canonical(value: String): String = value
-            .removePrefix("poster:")
-            .trim()
-            .removePrefix("#")
-            .lowercase()
-            .replace(".", " ")
-            .replace("_", " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .replace(" ", "-")
-        val wanted = canonical(seasonKey)
+    private fun findDirectPoster(map: JSONObject?, seasonKey: String): String? =
+        findDirectAsset(map, "poster:", seasonKey)
+
+    private fun findDirectAsset(map: JSONObject?, prefix: String, title: String): String? {
+        if (map == null || title.isBlank()) return null
+        val wanted = normalizeSynopsisName(title).replace(" ", "-")
         val keys = map.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (!key.startsWith("poster:", ignoreCase = true)) continue
-            if (canonical(key) == wanted) {
+            if (!key.startsWith(prefix, ignoreCase = true)) continue
+            val candidate = normalizeSynopsisName(key.removePrefix(prefix))
+                .replace(" ", "-")
+            if (candidate == wanted) {
                 return map.optString(key, "").trim().takeIf { it.isNotBlank() }
             }
         }
@@ -722,6 +709,7 @@ class ContentRepository(
         val keys = map.keys()
         while (keys.hasNext()) {
             val key = keys.next()
+            if (key.startsWith("poster:", true) || key.startsWith("banner:", true)) continue
             val normalizedKey = normalizeSynopsisName(key).replace(" ", "-")
             if (normalizedKey in candidates) {
                 val value = map.opt(key)
@@ -738,13 +726,17 @@ class ContentRepository(
     }
 
     private fun normalizeSynopsisName(value: String): String {
-        return value
+        val noAccents = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+        return noAccents
             .substringBefore("(")
             .removePrefix("#")
             .trim()
-            .lowercase()
+            .lowercase(java.util.Locale.ROOT)
+            .replace(Regex("\\.(mp4|mkv|avi|mov|webm|m4v|ts|m2ts|jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE), "")
             .replace(".", " ")
             .replace("_", " ")
+            .replace("-", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
