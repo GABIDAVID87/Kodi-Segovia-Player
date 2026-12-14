@@ -1,0 +1,291 @@
+package com.segovia.tv.data
+
+import android.content.Context
+import android.util.Base64
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.PKCS8EncodedKeySpec
+import java.text.Normalizer
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Sincroniza los cinco directorios de metadatos directamente desde Google Drive.
+ *
+ * Las credenciales se inyectan durante la compilación en BuildConfig como Base64.
+ * No consulta el repositorio Segovia-TV-Metadata ni modifica el Worker de vídeos.
+ *
+ * La sincronización de una cuenta es atómica: si falla cualquiera de los cinco
+ * directorios o la descarga de un archivo, se descarta ese intento y se prueba
+ * la otra cuenta. Nunca se devuelve una mezcla de las dos cuentas.
+ */
+internal class GoogleDriveMetadataBridge(private val context: Context) {
+
+    companion object {
+        private const val TAG = "SegoviaMetadata"
+        private const val TOKEN_URL = "https://oauth2.googleapis.com/token"
+        private const val DRIVE_API = "https://www.googleapis.com/drive/v3"
+        private const val SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+        private const val CONNECT_TIMEOUT = 20_000
+        private const val READ_TIMEOUT = 60_000
+        private const val PREFS = "segoviatv_cache"
+        private const val PREF_ACCOUNT = "drive_metadata_account"
+        private const val CACHE_DIR = "drive_metadata"
+
+        // Carpetas de la cuenta principal.
+        private val PRIMARY_FOLDERS = listOf(
+            Folder("banners", "1Jmiy0pS0KFTimmJHSUKWNRnG6z8fYKRw", Kind.BANNER),
+            Folder("posters", "1DERKj60FecuHH7olLPhCd05hA8UuRYNX", Kind.POSTER),
+            Folder("season_posters", "16xWepJI0aA0AhyumL4-11rHXf2CPqZNW", Kind.SEASON_POSTER),
+            Folder("synopses", "1u7KhNp1wLtXlnw3wEbMRIM3S4TYDKDxN", Kind.SYNOPSIS),
+            Folder("season_synopses", "11DWfVFAVZZEcVKXJnIpjkX88ajDcJ47R", Kind.SEASON_SYNOPSIS)
+        )
+
+        // Carpetas de la cuenta secundaria.
+        private val BACKUP_FOLDERS = listOf(
+            Folder("banners", "1UX741Rrn4DHvfprYNWa4bAsTeXrVR_sk", Kind.BANNER),
+            Folder("posters", "14a_v8BIgPqDZ_ECDGsemWdot-1xrBLBG", Kind.POSTER),
+            Folder("season_posters", "11KYkyl_cT9NEMildV1eMRfebj9BauKDs", Kind.SEASON_POSTER),
+            Folder("synopses", "1ZAKUVh4QjNmOwhzNOO6hZ4N0hyjwFX-q", Kind.SYNOPSIS),
+            Folder("season_synopses", "1wV6sr7qAbopek1x3N4aIYBSzMkSfnXc-", Kind.SEASON_SYNOPSIS)
+        )
+    }
+
+    private enum class Kind { BANNER, POSTER, SEASON_POSTER, SYNOPSIS, SEASON_SYNOPSIS }
+    private data class Folder(val label: String, val id: String, val kind: Kind)
+    private data class DriveFile(val id: String, val name: String, val mimeType: String)
+
+    fun downloadMetadataMap(): JSONObject {
+        val accounts = listOf(
+            AccountConfig("principal", readBuildConfig("GOOGLE_SERVICE_ACCOUNT_PRIMARY_B64"), PRIMARY_FOLDERS),
+            AccountConfig("secundaria", readBuildConfig("GOOGLE_SERVICE_ACCOUNT_BACKUP_B64"), BACKUP_FOLDERS)
+        )
+
+        var lastError: Exception? = null
+        for (account in accounts) {
+            if (account.json.isBlank()) {
+                Log.w(TAG, "No está configurada la cuenta ${account.label}; se omite.")
+                continue
+            }
+            try {
+                val map = syncAccount(account)
+                if (map.length() == 0) throw IllegalStateException("La cuenta ${account.label} no devolvió metadatos.")
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(PREF_ACCOUNT, account.label).apply()
+                Log.i(TAG, "Sincronización completa con cuenta ${account.label}: ${map.length()} claves.")
+                return map
+            } catch (e: Exception) {
+                lastError = e
+                Log.e(TAG, "Falló la sincronización completa con la cuenta ${account.label}; se probará la siguiente.", e)
+            }
+        }
+        throw IllegalStateException(
+            "No se pudo sincronizar Google Drive con ninguna de las dos cuentas.",
+            lastError
+        )
+    }
+
+    private data class AccountConfig(val label: String, val json: String, val folders: List<Folder>)
+
+    private fun syncAccount(account: AccountConfig): JSONObject {
+        val serviceAccount = JSONObject(account.json)
+        val email = serviceAccount.getString("client_email")
+        val privateKey = serviceAccount.getString("private_key")
+        val token = createAccessToken(email, privateKey)
+        val accountDir = File(context.filesDir, "$CACHE_DIR/${account.label}").apply { mkdirs() }
+        val result = JSONObject()
+
+        // Se construye un mapa temporal. Solo se devuelve cuando las cinco carpetas
+        // y todos sus archivos se han procesado correctamente.
+        for (folder in account.folders) {
+            val files = listFolder(token, folder.id)
+            for (file in files) {
+                if (file.mimeType == "application/vnd.google-apps.folder") continue
+                val localFile = downloadFile(token, file, accountDir)
+                indexDownloadedFile(result, folder.kind, file.name, localFile)
+            }
+        }
+        return result
+    }
+
+    private fun readBuildConfig(field: String): String {
+        val candidates = linkedSetOf(
+            context.packageName + ".BuildConfig",
+            "com.segovia.kodiplayer.BuildConfig",
+            "com.segovia.tv.BuildConfig"
+        )
+        for (className in candidates) {
+            try {
+                val clazz = Class.forName(className)
+                val encoded = clazz.getField(field).get(null) as? String ?: continue
+                if (encoded.isBlank()) continue
+                return String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+            } catch (_: ClassNotFoundException) {
+            } catch (_: NoSuchFieldException) {
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo leer $field desde $className", e)
+            }
+        }
+        return ""
+    }
+
+    private fun createAccessToken(email: String, pem: String): String {
+        val now = System.currentTimeMillis() / 1000L
+        val header = base64Url("""{"alg":"RS256","typ":"JWT"}""".toByteArray())
+        val claims = JSONObject()
+            .put("iss", email)
+            .put("scope", SCOPE)
+            .put("aud", TOKEN_URL)
+            .put("iat", now)
+            .put("exp", now + 3600)
+        val unsigned = "$header.${base64Url(claims.toString().toByteArray())}"
+
+        val keyText = pem
+            .replace("-----BEGIN PRIVATE KEY-----", "")
+            .replace("-----END PRIVATE KEY-----", "")
+            .replace("\\n", "\n")
+            .filterNot { it.isWhitespace() }
+        val keyBytes = Base64.decode(keyText, Base64.DEFAULT)
+        val key = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(key)
+        signer.update(unsigned.toByteArray(Charsets.UTF_8))
+        val assertion = "$unsigned.${base64Url(signer.sign())}"
+
+        val body = "grant_type=" + enc("urn:ietf:params:oauth:grant-type:jwt-bearer") +
+            "&assertion=" + enc(assertion)
+        val response = request(
+            TOKEN_URL, "POST", body.toByteArray(Charsets.UTF_8),
+            mapOf("Content-Type" to "application/x-www-form-urlencoded")
+        )
+        val json = JSONObject(String(response, Charsets.UTF_8))
+        return json.getString("access_token")
+    }
+
+    private fun listFolder(token: String, folderId: String): List<DriveFile> {
+        val output = mutableListOf<DriveFile>()
+        var pageToken: String? = null
+        do {
+            val query = buildString {
+                append("q=").append(enc("'$folderId' in parents and trashed = false"))
+                append("&pageSize=1000")
+                append("&fields=").append(enc("nextPageToken,files(id,name,mimeType)"))
+                append("&supportsAllDrives=true&includeItemsFromAllDrives=true")
+                if (!pageToken.isNullOrBlank()) append("&pageToken=").append(enc(pageToken!!))
+            }
+            val json = JSONObject(String(
+                request("$DRIVE_API/files?$query", "GET", null, mapOf("Authorization" to "Bearer $token")),
+                Charsets.UTF_8
+            ))
+            val files = json.optJSONArray("files") ?: JSONArray()
+            for (i in 0 until files.length()) {
+                val item = files.optJSONObject(i) ?: continue
+                output.add(DriveFile(
+                    item.getString("id"),
+                    item.optString("name"),
+                    item.optString("mimeType")
+                ))
+            }
+            pageToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
+        } while (pageToken != null)
+        return output
+    }
+
+    private fun downloadFile(token: String, file: DriveFile, directory: File): File {
+        val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val destination = File(directory, "${file.id}_$safeName")
+        val bytes = request(
+            "$DRIVE_API/files/${enc(file.id)}?alt=media&supportsAllDrives=true",
+            "GET", null, mapOf("Authorization" to "Bearer $token")
+        )
+        if (bytes.isEmpty()) throw IllegalStateException("Archivo vacío en Drive: ${file.name}")
+        destination.writeBytes(bytes)
+        return destination
+    }
+
+    private fun indexDownloadedFile(map: JSONObject, kind: Kind, originalName: String, file: File) {
+        val base = normalizeName(originalName)
+        if (base.isBlank()) return
+        when (kind) {
+            Kind.POSTER, Kind.SEASON_POSTER ->
+                map.put("poster:$base", android.net.Uri.fromFile(file).toString())
+            Kind.BANNER ->
+                map.put("banner:$base", android.net.Uri.fromFile(file).toString())
+            Kind.SYNOPSIS -> {
+                val text = file.readText(Charsets.UTF_8).removePrefix("\uFEFF").trim()
+                if (text.isNotBlank()) map.put(base, text)
+            }
+            Kind.SEASON_SYNOPSIS -> {
+                val json = JSONObject(file.readText(Charsets.UTF_8).removePrefix("\uFEFF"))
+                val seasonObject = json.optJSONObject("episodios")
+                    ?: json.optJSONObject("sinopsis")
+                    ?: json
+                val special = originalName.trimStart().startsWith("#")
+                val key = if (special) "#$base" else base
+                map.put(key, seasonObject)
+            }
+        }
+    }
+
+    private fun request(
+        url: String,
+        method: String,
+        body: ByteArray?,
+        headers: Map<String, String>
+    ): ByteArray {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = CONNECT_TIMEOUT
+            connection.readTimeout = READ_TIMEOUT
+            connection.useCaches = false
+            headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+            if (body != null) {
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { input ->
+                val output = ByteArrayOutputStream()
+                input.copyTo(output)
+                output.toByteArray()
+            } ?: ByteArray(0)
+            if (code !in 200..299) {
+                throw IllegalStateException("Google API HTTP $code: ${String(bytes, Charsets.UTF_8).take(500)}")
+            }
+            return bytes
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun normalizeName(value: String): String {
+        val noAccents = Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+        return noAccents.substringBeforeLast(".")
+            .removePrefix("#")
+            .trim()
+            .lowercase(Locale.ROOT)
+            .replace(Regex("\\.(mp4|mkv|avi|mov|webm|m4v|ts|m2ts|jpg|jpeg|png|webp|txt|json)$", RegexOption.IGNORE_CASE), "")
+            .replace(".", " ")
+            .replace("_", " ")
+            .replace("-", " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .replace(" ", "-")
+    }
+
+    private fun base64Url(bytes: ByteArray): String =
+        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+}
