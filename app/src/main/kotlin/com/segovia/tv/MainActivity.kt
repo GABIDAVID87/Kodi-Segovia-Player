@@ -435,7 +435,7 @@ class MainActivity : AppCompatActivity() {
         // Solo consultar las fuentes remotas en la primera instalación,
         // cuando todavía no existe un catálogo local. Las actualizaciones
         // posteriores se ejecutan exclusivamente desde el botón ACTUALIZAR.
-        if (!cacheDisponible) repo.refreshAsync()
+        if (!cacheDisponible || repo.needsInitialMetadataSync()) repo.refreshAsync()
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
