@@ -106,12 +106,20 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         // Se construye un mapa temporal. Solo se devuelve cuando las cinco carpetas
         // y todos sus archivos se han procesado correctamente.
         for (folder in account.folders) {
-            val files = listFolder(token, folder.id)
+            val files = listFolderRecursively(token, folder.id)
+            Log.i(TAG, "Cuenta ${account.label}: carpeta ${folder.label}, ${files.size} archivos.")
+            if (files.isEmpty()) {
+                throw IllegalStateException(
+                    "La carpeta ${folder.label} (${folder.id}) no contiene archivos visibles para la cuenta ${account.label}."
+                )
+            }
+            var downloaded = 0
             for (file in files) {
-                if (file.mimeType == "application/vnd.google-apps.folder") continue
                 val localFile = downloadFile(token, file, accountDir)
                 indexDownloadedFile(result, folder.kind, file.name, localFile)
+                downloaded++
             }
+            Log.i(TAG, "Cuenta ${account.label}: descargados ${downloaded} archivos de ${folder.label}.")
         }
         return result
     }
@@ -170,6 +178,31 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         return json.getString("access_token")
     }
 
+    /**
+     * Drive puede organizar pósteres y sinopsis dentro de subcarpetas.
+     * La versión anterior solo leía el primer nivel y descartaba las carpetas,
+     * por lo que podía completar la descarga con cero imágenes/metadatos.
+     */
+    private fun listFolderRecursively(token: String, rootId: String): List<DriveFile> {
+        val output = mutableListOf<DriveFile>()
+        val pending = ArrayDeque<String>()
+        val visited = mutableSetOf<String>()
+        pending.add(rootId)
+        while (pending.isNotEmpty()) {
+            val currentId = pending.removeFirst()
+            if (!visited.add(currentId)) continue
+            val children = listFolder(token, currentId)
+            for (child in children) {
+                if (child.mimeType == "application/vnd.google-apps.folder") {
+                    pending.add(child.id)
+                } else {
+                    output.add(child)
+                }
+            }
+        }
+        return output
+    }
+
     private fun listFolder(token: String, folderId: String): List<DriveFile> {
         val output = mutableListOf<DriveFile>()
         var pageToken: String? = null
@@ -202,8 +235,22 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
     private fun downloadFile(token: String, file: DriveFile, directory: File): File {
         val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
         val destination = File(directory, "${file.id}_$safeName")
+        val downloadUrl = if (file.mimeType.startsWith("application/vnd.google-apps.")) {
+            // Los documentos nativos de Google no admiten alt=media: se exportan.
+            val exportMime = when (file.mimeType) {
+                "application/vnd.google-apps.document" -> "text/plain"
+                "application/vnd.google-apps.spreadsheet" -> "text/csv"
+                "application/vnd.google-apps.presentation" -> "text/plain"
+                else -> throw IllegalStateException(
+                    "Formato nativo de Google no exportable automáticamente: ${file.mimeType} (${file.name})"
+                )
+            }
+            "$DRIVE_API/files/${enc(file.id)}/export?mimeType=${enc(exportMime)}"
+        } else {
+            "$DRIVE_API/files/${enc(file.id)}?alt=media&supportsAllDrives=true"
+        }
         val bytes = request(
-            "$DRIVE_API/files/${enc(file.id)}?alt=media&supportsAllDrives=true",
+            downloadUrl,
             "GET", null, mapOf("Authorization" to "Bearer $token")
         )
         if (bytes.isEmpty()) throw IllegalStateException("Archivo vacío en Drive: ${file.name}")
