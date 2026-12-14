@@ -19,7 +19,7 @@ class NavigationUi(private val activity: AppCompatActivity, private val navigate
         val activeColor=Color.parseColor(UiUtils.GOLD);val normal=Color.parseColor("#D7DCE1")
         return LinearLayout(activity).apply{
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;isFocusable=true;isFocusableInTouchMode=true;isClickable=true;id=View.generateViewId();setPadding(dp(2),0,dp(2),0)
-            layoutParams=LinearLayout.LayoutParams(dp(82),dp(66)).apply{marginStart=dp(1);marginEnd=dp(1)}
+            layoutParams=LinearLayout.LayoutParams(if(title=="ACTUALIZAR") dp(104) else dp(82),dp(66)).apply{marginStart=dp(1);marginEnd=dp(1)}
             addView(SegoviaIconView(activity,icon).apply{layoutParams=LinearLayout.LayoutParams(dp(18),dp(20));setIconColor(if(active)activeColor else normal)})
             addView(TextView(activity).apply{text=title;textSize=11f;gravity=Gravity.CENTER;includeFontPadding=false;setTextColor(if(active)activeColor else normal);setTypeface(null,if(active)Typeface.BOLD else Typeface.NORMAL);layoutParams=LinearLayout.LayoutParams(-1,dp(22))})
             setOnClickListener{when(title){"INICIO"->navigate("Inicio");"PELICULAS"->navigate("Peliculas");"SERIES"->navigate("Series");"KIDS"->navigate("Kids");"AJUSTES"->navigate("Ajustes");"ACTUALIZAR"->refreshCatalog();"SALIR"->exit()}}
@@ -38,7 +38,8 @@ class NavigationUi(private val activity: AppCompatActivity, private val navigate
         tabs.addView(tab("SERIES","series",active=="Series"||active=="DetallesSerie"))
         tabs.addView(tab("KIDS","kids",active=="Kids"))
         bar.addView(tabs,FrameLayout.LayoutParams(-2,dp(66)).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL})
-        bar.addView(tab("ACTUALIZAR","refresh-cw",false),FrameLayout.LayoutParams(dp(104),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(132)})\n        bar.addView(tab("SALIR","exit",false),FrameLayout.LayoutParams(dp(82),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(24)})
+        bar.addView(tab("ACTUALIZAR","refresh-cw",false),FrameLayout.LayoutParams(dp(104),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(132)})
+        bar.addView(tab("SALIR","exit",false),FrameLayout.LayoutParams(dp(82),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(24)})
         return bar
     }
 
@@ -47,7 +48,8 @@ class NavigationUi(private val activity: AppCompatActivity, private val navigate
         val tabs=LinearLayout(activity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
         tabs.addView(tab("INICIO","home",true));tabs.addView(tab("PELICULAS","movies",false));tabs.addView(tab("SERIES","series",false));tabs.addView(tab("KIDS","kids",false))
         bar.addView(tabs,FrameLayout.LayoutParams(-2,dp(66)).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL})
-        bar.addView(tab("SALIR","exit",false),FrameLayout.LayoutParams(dp(82),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(42)})
+        bar.addView(tab("ACTUALIZAR","refresh-cw",false),FrameLayout.LayoutParams(dp(104),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(132)})
+        bar.addView(tab("SALIR","exit",false),FrameLayout.LayoutParams(dp(82),dp(66)).apply{gravity=Gravity.TOP or Gravity.END;rightMargin=dp(24)})
         return bar
     }
 }
