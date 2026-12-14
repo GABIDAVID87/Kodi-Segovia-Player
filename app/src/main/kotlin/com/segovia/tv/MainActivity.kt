@@ -412,7 +412,7 @@ class MainActivity : AppCompatActivity() {
                 if (!handledGoogleTvIntent) handleGoogleTvIntent(intent)
             }
         })
-        nav = NavigationUi(this, { route -> navigate(route) }, { finishAffinity() })
+        nav = NavigationUi(this, { route -> navigate(route) }, { finishAffinity() }, {\n            android.widget.Toast.makeText(this, "Actualizando catálogo…", android.widget.Toast.LENGTH_SHORT).show()\n            repo.refreshAsync()\n        })
         grid = GridScreen(this, nav, { null }, repo::displayName, { openMovie(it) }, { openSeries(it) })
         home = HomeScreen(this, nav, { null }, repo::displayName, { repo.peliculas }, { seguir.toList() }, { openContinue(it) }, { openMovie(it) })
         peliculas = PeliculasScreen(this, nav, grid)
