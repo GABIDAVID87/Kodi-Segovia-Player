@@ -74,10 +74,14 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         if (!cachedJson.isNullOrBlank() && System.currentTimeMillis() - lastSync < CACHE_TTL_MS) {
             try {
                 val cached = JSONObject(cachedJson)
-                if (cached.length() > 0) {
-                    Log.i(TAG, "Se reutiliza la caché local: ${cached.length()} claves. No se consulta Google Drive.")
+                val cachedKeys = cached.keys().asSequence().toList()
+                val hasPosters = cachedKeys.any { it.startsWith("poster:", true) }
+                val hasBanners = cachedKeys.any { it.startsWith("banner:", true) }
+                if (cached.length() > 0 && hasPosters && hasBanners) {
+                    Log.i(TAG, "Se reutiliza la caché local completa: ${cached.length()} claves. No se consulta Google Drive.")
                     return cached
                 }
+                Log.w(TAG, "La caché local está incompleta (pósteres=$hasPosters, banners=$hasBanners); se volverá a consultar Drive.")
             } catch (e: Exception) {
                 Log.w(TAG, "La caché local está dañada; se hará una sincronización.")
             }
@@ -156,9 +160,12 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
             !it.startsWith("poster:", true) && !it.startsWith("banner:", true)
         }
         Log.i(TAG, "Cuenta ${account.label}: resultado final: ${posterCount} pósteres, ${bannerCount} banners, ${synopsisCount} sinopsis. Errores: ${folderErrors.size}.")
-        if (result.length() == 0) {
+        // No aceptar una cuenta que solo entregue textos o solo imágenes:
+        // si faltan pósteres o banners, se prueba la cuenta secundaria.
+        if (posterCount == 0 || bannerCount == 0) {
             throw IllegalStateException(
-                "La cuenta ${account.label} no pudo descargar metadatos. " +
+                "Metadatos incompletos en cuenta ${account.label}: " +
+                    "$posterCount pósteres, $bannerCount banners, $synopsisCount sinopsis. " +
                     folderErrors.joinToString(" | ").take(1200)
             )
         }
