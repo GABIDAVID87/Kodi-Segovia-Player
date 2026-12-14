@@ -38,6 +38,10 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         private const val READ_TIMEOUT = 60_000
         private const val PREFS = "segoviatv_cache"
         private const val PREF_ACCOUNT = "drive_metadata_account"
+        private const val PREF_METADATA_JSON = "drive_metadata_json"
+        private const val PREF_SYNC_TIME = "drive_metadata_sync_time"
+        // Drive solo se consulta como maximo una vez cada 24 horas.
+        private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
         private const val CACHE_DIR = "drive_metadata"
 
         // Carpetas de la cuenta principal.
@@ -64,6 +68,21 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
     private data class DriveFile(val id: String, val name: String, val mimeType: String)
 
     fun downloadMetadataMap(): JSONObject {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cachedJson = prefs.getString(PREF_METADATA_JSON, null)
+        val lastSync = prefs.getLong(PREF_SYNC_TIME, 0L)
+        if (!cachedJson.isNullOrBlank() && System.currentTimeMillis() - lastSync < CACHE_TTL_MS) {
+            try {
+                val cached = JSONObject(cachedJson)
+                if (cached.length() > 0) {
+                    Log.i(TAG, "Se reutiliza la caché local: ${cached.length()} claves. No se consulta Google Drive.")
+                    return cached
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "La caché local está dañada; se hará una sincronización.")
+            }
+        }
+
         val accounts = listOf(
             AccountConfig("principal", readBuildConfig("GOOGLE_SERVICE_ACCOUNT_PRIMARY_B64"), PRIMARY_FOLDERS),
             AccountConfig("secundaria", readBuildConfig("GOOGLE_SERVICE_ACCOUNT_BACKUP_B64"), BACKUP_FOLDERS)
@@ -78,9 +97,12 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
             try {
                 val map = syncAccount(account)
                 if (map.length() == 0) throw IllegalStateException("La cuenta ${account.label} no devolvió metadatos.")
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().putString(PREF_ACCOUNT, account.label).apply()
-                Log.i(TAG, "Sincronización completa con cuenta ${account.label}: ${map.length()} claves.")
+                prefs.edit()
+                    .putString(PREF_ACCOUNT, account.label)
+                    .putString(PREF_METADATA_JSON, map.toString())
+                    .putLong(PREF_SYNC_TIME, System.currentTimeMillis())
+                    .apply()
+                Log.i(TAG, "Sincronización completa con cuenta ${account.label}: ${map.length()} claves. Se reutilizará la caché durante 24 horas.")
                 return map
             } catch (e: Exception) {
                 lastError = e
