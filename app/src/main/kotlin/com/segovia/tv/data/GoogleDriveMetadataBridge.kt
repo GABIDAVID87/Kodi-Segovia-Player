@@ -1,5 +1,6 @@
 package com.segovia.tv.data
 
+import android.content.Context
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,7 +19,7 @@ import java.util.concurrent.Executors
  * La app consume ese manifiesto: no necesita consultar Drive ni llevar una
  * clave privada dentro del APK.
  */
-internal class GoogleDriveMetadataBridge {
+internal class GoogleDriveMetadataBridge(private val context: Context) {
     companion object {
         private const val TAG = "SegoviaMetadata"
         private const val MANIFEST_URL =
