@@ -176,15 +176,16 @@ class ContentRepository(
                     mergedMetadata.put(key, freshMetadata.get(key))
                 }
 
-                if (mergedMetadata.length() == 0 ||
-                    (freshMetadata.length() == 0 && !cacheWasComplete)
-                ) {
-                    android.util.Log.e(
+                // No bloquear el catálogo de películas/series si Drive no entrega
+                // metadatos. El catálogo de vídeo viene del Worker y debe mostrarse
+                // igualmente; pósteres, banners y sinopsis se completan cuando Drive
+                // vuelva a estar disponible. Así evitamos que un fallo de credenciales
+                // deje la pantalla completamente vacía.
+                if (freshMetadata.length() == 0) {
+                    android.util.Log.w(
                         "SegoviaMetadata",
-                        "Catálogo no publicado: no hay metadatos completos disponibles. " +
-                            "Se conserva la última versión válida."
+                        "Google Drive no entregó metadatos nuevos. Se publica el catálogo con la última caché disponible."
                     )
-                    return@thread
                 }
 
                 // Guardar el mapa completo antes de crear/publicar las listas.
