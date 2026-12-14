@@ -1,9 +1,11 @@
+import java.util.Base64
+
 // Las cuentas de servicio llegan exclusivamente desde GitHub Actions Secrets.
 // Se codifican en Base64 para evitar problemas con saltos de línea en las claves JSON.
-val googleServiceAccountPrimaryB64 = java.util.Base64.getEncoder().encodeToString(
+val googleServiceAccountPrimaryB64 = Base64.getEncoder().encodeToString(
     (System.getenv("GOOGLE_SERVICE_ACCOUNT_PRIMARY") ?: "").toByteArray(Charsets.UTF_8)
 )
-val googleServiceAccountBackupB64 = java.util.Base64.getEncoder().encodeToString(
+val googleServiceAccountBackupB64 = Base64.getEncoder().encodeToString(
     (System.getenv("GOOGLE_SERVICE_ACCOUNT_BACKUP") ?: "").toByteArray(Charsets.UTF_8)
 )
 
