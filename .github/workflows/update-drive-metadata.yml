@@ -1,0 +1,55 @@
+name: Update Segovia Drive Metadata JSON
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [integracion-segovia-tv-home]
+    paths:
+      - "scripts/build_drive_metadata.py"
+      - ".github/workflows/update-drive-metadata.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: segovia-drive-metadata
+  cancel-in-progress: false
+
+jobs:
+  update-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GOOGLE_SERVICE_ACCOUNT_PRIMARY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_PRIMARY }}
+      GOOGLE_SERVICE_ACCOUNT_BACKUP: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_BACKUP }}
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: integracion-segovia-tv-home
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Google authentication dependencies
+        run: pip install --disable-pip-version-check google-auth requests
+
+      - name: Build metadata inventory
+        run: python scripts/build_drive_metadata.py
+
+      - name: Publish JSON only when it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add metadata/metadata.json
+          if git diff --cached --quiet; then
+            echo "No changes in Google Drive metadata; JSON not committed."
+          else
+            git commit -m "Actualizar índice JSON de metadatos de Google Drive"
+            git push
+          fi
