@@ -1,5 +1,6 @@
 package com.segovia.tv.data
 
+import android.content.Context
 import org.json.JSONObject
 
 /**
@@ -10,7 +11,9 @@ import org.json.JSONObject
  * no debe contener claves privadas ni credenciales de la cuenta de servicio.
  */
 @Deprecated("Los metadatos se obtienen mediante GoogleDriveMetadataBridge.")
-internal class GoogleDriveSynopsisRepository {
+internal class GoogleDriveSynopsisRepository(context: Context) {
+    private val metadataBridge = GoogleDriveMetadataBridge(context)
+
     fun downloadSynopsisMap(): JSONObject =
-        GoogleDriveMetadataBridge().downloadMetadataMap()
+        metadataBridge.downloadMetadataMap()
 }
