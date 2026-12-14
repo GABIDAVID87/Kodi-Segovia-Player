@@ -103,23 +103,42 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         val accountDir = File(context.filesDir, "$CACHE_DIR/${account.label}").apply { mkdirs() }
         val result = JSONObject()
 
-        // Se construye un mapa temporal. Solo se devuelve cuando las cinco carpetas
-        // y todos sus archivos se han procesado correctamente.
+        // Cada directorio es independiente: una carpeta vacía (por ejemplo,
+        // sinopsis de temporada) no debe cancelar la descarga de pósteres y banners.
+        // Si un directorio falla por permisos/ID, se registra y se continúa con los demás.
+        val folderErrors = mutableListOf<String>()
         for (folder in account.folders) {
-            val files = listFolderRecursively(token, folder.id)
-            Log.i(TAG, "Cuenta ${account.label}: carpeta ${folder.label}, ${files.size} archivos.")
-            if (files.isEmpty()) {
-                throw IllegalStateException(
-                    "La carpeta ${folder.label} (${folder.id}) no contiene archivos visibles para la cuenta ${account.label}."
-                )
+            try {
+                val files = listFolderRecursively(token, folder.id)
+                Log.i(TAG, "Cuenta ${account.label}: carpeta ${folder.label}, ${files.size} archivos.")
+                var downloaded = 0
+                for (file in files) {
+                    try {
+                        val localFile = downloadFile(token, file, accountDir)
+                        indexDownloadedFile(result, folder.kind, file.name, localFile)
+                        downloaded++
+                    } catch (fileError: Exception) {
+                        folderErrors.add("${folder.label}/${file.name}: ${fileError.message}")
+                        Log.e(TAG, "No se pudo descargar ${file.name} desde ${folder.label}", fileError)
+                    }
+                }
+                Log.i(TAG, "Cuenta ${account.label}: descargados ${downloaded} archivos de ${folder.label}.")
+            } catch (folderError: Exception) {
+                folderErrors.add("${folder.label}: ${folderError.message}")
+                Log.e(TAG, "No se pudo consultar la carpeta ${folder.label} de la cuenta ${account.label}", folderError)
             }
-            var downloaded = 0
-            for (file in files) {
-                val localFile = downloadFile(token, file, accountDir)
-                indexDownloadedFile(result, folder.kind, file.name, localFile)
-                downloaded++
-            }
-            Log.i(TAG, "Cuenta ${account.label}: descargados ${downloaded} archivos de ${folder.label}.")
+        }
+        val posterCount = result.keys().asSequence().count { it.startsWith("poster:", true) }
+        val bannerCount = result.keys().asSequence().count { it.startsWith("banner:", true) }
+        val synopsisCount = result.keys().asSequence().count {
+            !it.startsWith("poster:", true) && !it.startsWith("banner:", true)
+        }
+        Log.i(TAG, "Cuenta ${account.label}: resultado final: ${posterCount} pósteres, ${bannerCount} banners, ${synopsisCount} sinopsis. Errores: ${folderErrors.size}.")
+        if (result.length() == 0) {
+            throw IllegalStateException(
+                "La cuenta ${account.label} no pudo descargar metadatos. " +
+                    folderErrors.joinToString(" | ").take(1200)
+            )
         }
         return result
     }
