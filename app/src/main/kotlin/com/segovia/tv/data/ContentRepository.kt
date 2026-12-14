@@ -244,9 +244,21 @@ class ContentRepository(
 
     private fun downloadDirectSynopses(): JSONObject {
         return try {
-            GoogleDriveMetadataBridge().downloadMetadataMap()
+            // El bridge usa el contexto privado de la app para guardar localmente
+            // los posters y banners descargados desde las dos cuentas de Drive.
+            // Primero intenta la cuenta principal y, si falla la sincronización,
+            // el propio bridge prueba la cuenta secundaria.
+            val metadata = GoogleDriveMetadataBridge(context).downloadMetadataMap()
+            if (metadata.length() == 0) {
+                throw IllegalStateException("Google Drive devolvió un catálogo de metadatos vacío")
+            }
+            metadata
         } catch (e: Exception) {
-            android.util.Log.e("SegoviaMetadata", "No se pudieron descargar los metadatos de Google Drive", e)
+            android.util.Log.e(
+                "SegoviaMetadata",
+                "No se pudieron descargar los metadatos de Google Drive; se conserva la caché anterior.",
+                e
+            )
             JSONObject()
         }
     }
