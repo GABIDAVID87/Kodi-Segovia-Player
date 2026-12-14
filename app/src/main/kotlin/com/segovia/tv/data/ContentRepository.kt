@@ -130,6 +130,26 @@ class ContentRepository(
         }
     }
 
+    /**
+     * Una caché del catálogo de vídeos no significa que los metadatos de Drive
+     * estén descargados. Antes se marcaba la caché como lista incluso cuando
+     * faltaban pósteres/banners y eso impedía el primer intento de sincronización.
+     */
+    fun needsInitialMetadataSync(): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString("cache_synopsis_map", null)
+        if (raw.isNullOrBlank()) return true
+        return try {
+            val map = JSONObject(raw)
+            val keys = map.keys().asSequence().toList()
+            map.length() == 0 ||
+                keys.none { it.startsWith("poster:", true) } ||
+                keys.none { it.startsWith("banner:", true) }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     fun refreshAsync() {
         thread(name = "segovia-catalog-refresh") {
             try {
@@ -140,7 +160,7 @@ class ContentRepository(
                 } catch (_: Exception) {
                     JSONObject()
                 }
-                val cacheWasComplete = prefs.getBoolean("cache_metadata_ready", false)
+                val cacheWasComplete = !needsInitialMetadataSync()
 
                 // El catálogo de vídeos sigue viniendo del Worker. Los cinco directorios
                 // de metadatos se sincronizan directamente desde Drive mediante las
