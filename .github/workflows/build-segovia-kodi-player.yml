@@ -65,4 +65,4 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-# Trigger ARM64 build for the current Segovia TV integration branch.
+# Build validation: ARM64 release build for the current Segovia TV integration branch.
