@@ -40,9 +40,11 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         private const val PREF_ACCOUNT = "drive_metadata_account"
         private const val PREF_METADATA_JSON = "drive_metadata_json"
         private const val PREF_SYNC_TIME = "drive_metadata_sync_time"
-        // Drive solo se consulta como maximo una vez cada 24 horas.
-        private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+        // El índice público de GitHub se comprueba cada seis horas.
+        private const val CACHE_TTL_MS = 6L * 60L * 60L * 1000L
         private const val CACHE_DIR = "drive_metadata"
+        private const val MANIFEST_URL =
+            "https://raw.githubusercontent.com/GABIDAVID87/Kodi-Segovia-Player/integracion-segovia-tv-home/metadata/metadata.json"
 
         // Carpetas de la cuenta principal.
         private val PRIMARY_FOLDERS = listOf(
@@ -87,6 +89,23 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
             }
         }
 
+        // Primero se consulta un único JSON publicado por GitHub. Ese índice
+        // contiene los IDs y hashes MD5 de los archivos de Drive; solo se descargan
+        // los archivos nuevos o modificados desde la última sincronización.
+        try {
+            val manifestMap = downloadFromGitHubManifest(prefs)
+            if (manifestMap.length() > 0) {
+                prefs.edit()
+                    .putString(PREF_METADATA_JSON, manifestMap.toString())
+                    .putLong(PREF_SYNC_TIME, System.currentTimeMillis())
+                    .apply()
+                Log.i(TAG, "Metadatos sincronizados desde el índice GitHub: ${manifestMap.length()} claves.")
+                return manifestMap
+            }
+        } catch (manifestError: Exception) {
+            Log.e(TAG, "No se pudo sincronizar desde el JSON de GitHub; se conserva la ruta de respaldo.", manifestError)
+        }
+
         val accounts = listOf(
             AccountConfig("principal", readBuildConfig("GOOGLE_SERVICE_ACCOUNT_PRIMARY_B64"), PRIMARY_FOLDERS),
             AccountConfig("secundaria", readBuildConfig("GOOGLE_SERVICE_ACCOUNT_BACKUP_B64"), BACKUP_FOLDERS)
@@ -120,6 +139,87 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
     }
 
     private data class AccountConfig(val label: String, val json: String, val folders: List<Folder>)
+
+    private fun downloadFromGitHubManifest(prefs: android.content.SharedPreferences): JSONObject {
+        val connection = URL(MANIFEST_URL).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = CONNECT_TIMEOUT
+        connection.readTimeout = READ_TIMEOUT
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        try {
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("Índice GitHub HTTP ${connection.responseCode}")
+            }
+            val manifest = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            val categories = manifest.optJSONObject("categories")
+                ?: throw IllegalStateException("El JSON no contiene categories")
+            val accountJson = mapOf(
+                "principal" to readBuildConfig("GOOGLE_SERVICE_ACCOUNT_PRIMARY_B64"),
+                "secundaria" to readBuildConfig("GOOGLE_SERVICE_ACCOUNT_BACKUP_B64")
+            )
+            val tokens = mutableMapOf<String, String>()
+            val result = JSONObject()
+            val editor = prefs.edit()
+            val accountDirs = mutableMapOf<String, File>()
+            val categoryKinds = mapOf(
+                "banners" to Kind.BANNER,
+                "posters" to Kind.POSTER,
+                "season_posters" to Kind.SEASON_POSTER,
+                "synopses" to Kind.SYNOPSIS,
+                "season_synopses" to Kind.SEASON_SYNOPSIS
+            )
+
+            for ((category, kind) in categoryKinds) {
+                val files = categories.optJSONArray(category) ?: JSONArray()
+                var reused = 0
+                var downloaded = 0
+                for (i in 0 until files.length()) {
+                    val item = files.optJSONObject(i) ?: continue
+                    val id = item.optString("id").trim()
+                    val name = item.optString("name").trim()
+                    val account = item.optString("account", "principal").ifBlank { "principal" }
+                    val md5 = item.optString("md5Checksum").trim()
+                    val mimeType = item.optString("mimeType")
+                    if (id.isBlank() || name.isBlank()) continue
+                    val serviceJson = accountJson[account].orEmpty()
+                    if (serviceJson.isBlank()) throw IllegalStateException("No está disponible la cuenta de servicio $account")
+                    val token = tokens.getOrPut(account) {
+                        val service = JSONObject(serviceJson)
+                        createAccessToken(service.getString("client_email"), service.getString("private_key"))
+                    }
+                    val directory = accountDirs.getOrPut(account) {
+                        File(context.filesDir, "$CACHE_DIR/$account").apply { mkdirs() }
+                    }
+                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+                    val localFile = File(directory, "${id}_$safeName")
+                    val oldMd5 = prefs.getString("drive_md5_$id", null)
+                    val readyFile = localFile.exists() && localFile.length() > 0 && !md5.isBlank() && oldMd5 == md5
+                    val resolved = if (readyFile) {
+                        reused++
+                        localFile
+                    } else {
+                        val fresh = downloadFile(token, DriveFile(id, name, mimeType), directory)
+                        editor.putString("drive_md5_$id", md5)
+                        downloaded++
+                        fresh
+                    }
+                    indexDownloadedFile(result, kind, name, resolved)
+                }
+                Log.i(TAG, "JSON GitHub $category: ${files.length()} listados, $reused reutilizados, $downloaded descargados.")
+            }
+            val posterCount = result.keys().asSequence().count { it.startsWith("poster:", true) }
+            val bannerCount = result.keys().asSequence().count { it.startsWith("banner:", true) }
+            if (posterCount == 0 || bannerCount == 0) {
+                throw IllegalStateException("El JSON no entregó suficientes metadatos: pósteres=$posterCount, banners=$bannerCount")
+            }
+            editor.apply()
+            Log.i(TAG, "Índice GitHub procesado. Pósteres=$posterCount, banners=$bannerCount, claves=${result.length()}.")
+            return result
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun syncAccount(account: AccountConfig): JSONObject {
         val serviceAccount = JSONObject(account.json)
