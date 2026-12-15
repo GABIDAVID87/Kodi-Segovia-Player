@@ -45,6 +45,8 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         private const val CACHE_DIR = "drive_metadata"
         private const val MANIFEST_URL =
             "https://raw.githubusercontent.com/GABIDAVID87/Kodi-Segovia-Player/integracion-segovia-tv-home/metadata/metadata.json"
+        private val tokenCache = mutableMapOf<String, Pair<String, Long>>()
+        private val tokenLock = Any()
 
         // Carpetas de la cuenta principal.
         private val PRIMARY_FOLDERS = listOf(
@@ -140,6 +142,94 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
         )
     }
 
+    /**
+     * Resuelve una referencia driveasset:// bajo demanda. El archivo queda en
+     * caché privada y se reutiliza por MD5 en las siguientes pantallas.
+     */
+    internal fun resolveImageUri(rawUri: String): File? {
+        val uri = android.net.Uri.parse(rawUri)
+        if (uri.scheme != "driveasset") return null
+        val account = uri.host?.takeIf { it == "principal" || it == "secundaria" } ?: return null
+        val id = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: return null
+        val md5 = uri.getQueryParameter("md5").orEmpty()
+        val name = uri.getQueryParameter("name")?.takeIf { it.isNotBlank() } ?: "$id.jpg"
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val directory = File(context.filesDir, "$CACHE_DIR/$account").apply { mkdirs() }
+        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val destination = File(directory, "${id}_$safeName")
+
+        synchronized(destination.absolutePath.intern()) {
+            val oldMd5 = prefs.getString("drive_md5_$id", null)
+            if (destination.exists() && destination.length() > 0 &&
+                (md5.isBlank() || oldMd5 == md5)) {
+                return destination
+            }
+            val serviceJson = when (account) {
+                "principal" -> readBuildConfig("GOOGLE_SERVICE_ACCOUNT_PRIMARY_B64")
+                else -> readBuildConfig("GOOGLE_SERVICE_ACCOUNT_BACKUP_B64")
+            }
+            if (serviceJson.isBlank()) throw IllegalStateException("No está configurada la cuenta $account")
+            val service = JSONObject(serviceJson)
+            val token = cachedAccessToken(account, service.getString("client_email"), service.getString("private_key"))
+            val file = downloadFile(token, DriveFile(id, name, "image/*"), directory)
+            if (md5.isNotBlank()) prefs.edit().putString("drive_md5_$id", md5).apply()
+            return file
+        }
+    }
+
+    private fun cachedAccessToken(account: String, email: String, privateKey: String): String {
+        val now = System.currentTimeMillis()
+        synchronized(tokenLock) {
+            val cached = tokenCache[account]
+            if (cached != null && cached.second > now + 60_000L) return cached.first
+            val token = createAccessToken(email, privateKey)
+            tokenCache[account] = token to (now + TimeUnit.MINUTES.toMillis(50))
+            return token
+        }
+    }
+
+    private fun indexRemoteAsset(
+        map: JSONObject,
+        kind: Kind,
+        originalName: String,
+        account: String,
+        id: String,
+        md5: String
+    ) {
+        val base = normalizeName(originalName)
+        if (base.isBlank()) return
+        val uri = android.net.Uri.Builder()
+            .scheme("driveasset")
+            .authority(account)
+            .appendPath(id)
+            .appendQueryParameter("md5", md5)
+            .appendQueryParameter("name", originalName)
+            .build()
+            .toString()
+        when (kind) {
+            Kind.POSTER, Kind.SEASON_POSTER -> map.put("poster:$base", uri)
+            Kind.BANNER -> map.put("banner:$base", uri)
+            else -> Unit
+        }
+    }
+
+    private fun indexManifestContent(map: JSONObject, kind: Kind, originalName: String, content: String) {
+        val base = normalizeName(originalName)
+        if (base.isBlank()) return
+        when (kind) {
+            Kind.SYNOPSIS -> if (content.isNotBlank()) map.put(base, content)
+            Kind.SEASON_SYNOPSIS -> {
+                val json = JSONObject(content.removePrefix("\uFEFF"))
+                val seasonObject = json.optJSONObject("episodios")
+                    ?: json.optJSONObject("sinopsis")
+                    ?: json
+                val key = if (originalName.trimStart().startsWith("#")) "#$base" else base
+                map.put(key, seasonObject)
+            }
+            else -> Unit
+        }
+    }
+
     private data class AccountConfig(val label: String, val json: String, val folders: List<Folder>)
 
     private fun downloadFromGitHubManifest(prefs: android.content.SharedPreferences): JSONObject {
@@ -186,11 +276,29 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
                     val mimeType = item.optString("mimeType")
                     if (id.isBlank() || name.isBlank()) continue
                     try {
+                        // Las imágenes se indexan como referencias Drive y se descargan
+                        // únicamente cuando una tarjeta/banner realmente entra en pantalla.
+                        if (kind == Kind.POSTER || kind == Kind.BANNER || kind == Kind.SEASON_POSTER) {
+                            indexRemoteAsset(result, kind, name, account, id, md5)
+                            reused++
+                            continue
+                        }
+
+                        // El workflow publica el texto de las sinopsis dentro del JSON.
+                        // Así Android evita cientos de solicitudes individuales a Drive.
+                        val embeddedText = item.optString("content").trim()
+                        if (embeddedText.isNotBlank() &&
+                            (kind == Kind.SYNOPSIS || kind == Kind.SEASON_SYNOPSIS)) {
+                            indexManifestContent(result, kind, name, embeddedText)
+                            reused++
+                            continue
+                        }
+
                         val serviceJson = accountJson[account].orEmpty()
                         if (serviceJson.isBlank()) throw IllegalStateException("No está disponible la cuenta de servicio $account")
                         val token = tokens.getOrPut(account) {
                             val service = JSONObject(serviceJson)
-                            createAccessToken(service.getString("client_email"), service.getString("private_key"))
+                            cachedAccessToken(account, service.getString("client_email"), service.getString("private_key"))
                         }
                         val directory = accountDirs.getOrPut(account) {
                             File(context.filesDir, "$CACHE_DIR/$account").apply { mkdirs() }
@@ -249,6 +357,11 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
                 var downloaded = 0
                 for (file in files) {
                     try {
+                        if (folder.kind == Kind.POSTER || folder.kind == Kind.BANNER || folder.kind == Kind.SEASON_POSTER) {
+                            indexRemoteAsset(result, folder.kind, file.name, account.label, file.id, "")
+                            downloaded++
+                            continue
+                        }
                         val localFile = downloadFile(token, file, accountDir)
                         indexDownloadedFile(result, folder.kind, file.name, localFile)
                         downloaded++
