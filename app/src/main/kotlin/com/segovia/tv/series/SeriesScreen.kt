@@ -792,7 +792,8 @@ class SeriesScreen(
                                 playlistUrls,
                                 playlistTitles,
                                 playlistPosters,
-                                seriesTitle = serieTitle,
+                                // Guardar el título canónico del catálogo; el texto visible puede estar traducido.
+                                seriesTitle = serie.titulo,
                                 season = t.numero,
                                 episode = numeroEpisodioMostrar(serie, t.numero, idx + 1, cap),
                                 bannerUrl = serie.bannerUrl,
