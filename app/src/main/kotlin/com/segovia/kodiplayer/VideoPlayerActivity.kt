@@ -109,14 +109,31 @@ class VideoPlayerActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // La Activity se abre exclusivamente desde Segovia TV: no mostrar
-        // la antigua pantalla manual para pegar enlaces de Google Drive.
-        // KodiVideoView debe existir antes de abrir el contenido: showFullScreen()
-        // lo incorpora a la vista de pantalla completa cuando Kodi confirma la apertura.
+        // La Activity se abre exclusivamente desde Segovia TV.
+        // Mostrar inmediatamente una pantalla de reproducción mientras Kodi
+        // inicializa el motor y prepara la playlist en segundo plano.
         video = KodiVideoView(this).apply { setBackgroundColor(Color.BLACK) }
-        setContentView(FrameLayout(this).apply { setBackgroundColor(Color.BLACK) })
+        val loadingRoot = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            val loadingText = TextView(this@VideoPlayerActivity).apply {
+                text = "SEGOVIA TV\\n\\nPreparando reproducción…"
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setLineSpacing(dp(8), 1f)
+                isFocusable = false
+            }
+            addView(
+                loadingText,
+                FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)
+            )
+        }
+        setContentView(loadingRoot)
         try {
             if (isPhoneDevice()) initializeCast()
+            // La creación del motor Kodi puede tardar: el usuario ya ve el
+            // reproductor y el mensaje de carga desde que se abre la Activity.
+            setLoadingMessage("Iniciando motor Kodi…")
             KodiLib.create(applicationContext)
             engineStarted = true
             setStatus("Iniciando motor Kodi…")
@@ -162,6 +179,15 @@ class VideoPlayerActivity : FragmentActivity() {
             }
         } catch (t: Throwable) {
             recordError("No se pudo iniciar KodiLib: ${t.stackTraceToString()}")
+        }
+    }
+
+    private fun setLoadingMessage(message: String) {
+        runOnUiThread {
+            val root = findViewById<FrameLayout>(android.R.id.content)
+                ?.getChildAt(0) as? FrameLayout ?: return@runOnUiThread
+            val label = root.getChildAt(0) as? TextView ?: return@runOnUiThread
+            label.text = "SEGOVIA TV\\n\\n$message"
         }
     }
 
