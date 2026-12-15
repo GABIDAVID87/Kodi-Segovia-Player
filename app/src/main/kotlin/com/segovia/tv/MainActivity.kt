@@ -418,7 +418,7 @@ guardarLista()
         kids = KidsScreen(this, nav, grid)
         series = SeriesScreen(this, nav, { null }, repo::displayName, player, { seguir.toList() }) { s, t, n, c -> guardarCapitulo(s, t, n, c) }
         movieDetails = MovieDetailsScreen(this, nav, { null }, repo::displayName, player) { guardarPelicula(it) }
-        sagaMovies = SagaMoviesScreen(this, nav, { null }, repo::displayName, player)
+        sagaMovies = SagaMoviesScreen(this, nav, { null }, repo::displayName, player) { guardarPelicula(it) }
         settings = PlayerSettingsScreen(this, nav, player) { showPrevious() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { goBack() }
@@ -509,7 +509,9 @@ guardarLista()
             item.streamUrl,
             item.titulo,
             item.bannerUrl,
-            startPositionMs = item.progreso.toLong()
+            startPositionMs = item.progreso.toLong(),
+            posterUrl = item.posterUrl,
+            synopsis = item.sinopsis
         )
     }
 
@@ -1046,7 +1048,7 @@ guardarLista()
         }
         val p = repo.peliculas.firstOrNull { it.streamUrl == item.streamUrl } ?: repo.kidsItems.filterIsInstance<com.segovia.tv.model.KidsItem.Movie>().map { it.data }.firstOrNull { it.streamUrl == item.streamUrl }
         if (p != null) { previousScreen = "Inicio"; currentScreen = "DetallesPeli"; peliculaSeleccionada = p.copy(progreso = item.progreso); movieDetails.show(peliculaSeleccionada!!); return }
-        player.play(item.streamUrl, item.titulo)
+        player.play(item.streamUrl, item.titulo, bannerUrl = item.bannerUrl, startPositionMs = item.progreso.toLong(), posterUrl = item.posterUrl, synopsis = item.sinopsis)
     }
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
