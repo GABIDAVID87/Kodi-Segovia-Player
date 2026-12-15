@@ -51,5 +51,9 @@ jobs:
             echo "No changes in Google Drive metadata; JSON not committed."
           else
             git commit -m "Actualizar índice JSON de metadatos de Google Drive"
-            git push
+            # La rama también recibe commits de la app mientras se consulta Drive.
+            # Rebasar antes del push evita perder el JSON por un rechazo non-fast-forward.
+            git fetch origin integracion-segovia-tv-home
+            git rebase origin/integracion-segovia-tv-home
+            git push origin HEAD:integracion-segovia-tv-home
           fi
