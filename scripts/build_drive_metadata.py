@@ -75,8 +75,11 @@ def main():
     inventory = {}
     errors = {}
     for category, (primary_id, backup_id) in FOLDERS.items():
+        # Las dos cuentas pueden contener archivos distintos. No usar la secundaria
+        # solamente como fallback: eso descartaba todo su catálogo cuando la carpeta
+        # principal tenía aunque fuera un único archivo.
         chosen = []
-        source = None
+        seen_names = set()
         attempts = [
             ("principal", primary_id),
             ("secundaria", backup_id),
@@ -84,11 +87,21 @@ def main():
         for account, folder_id in attempts:
             try:
                 items = list_recursive(sessions[account], folder_id)
-                if items:
-                    chosen, source = items, account
-                    break
+                added = 0
+                for item in items:
+                    name = item.get("name", "").strip()
+                    if not name:
+                        continue
+                    dedupe_key = name.casefold()
+                    if dedupe_key in seen_names:
+                        continue
+                    seen_names.add(dedupe_key)
+                    chosen.append((account, item))
+                    added += 1
+                print(f"{category}/{account}: {len(items)} encontrados, {added} incorporados")
             except Exception as exc:
                 errors[f"{category}_{account}"] = str(exc)[:500]
+                print(f"WARNING {category}/{account}: {exc}", file=sys.stderr)
         inventory[category] = [
             {
                 "id": item["id"],
@@ -99,11 +112,11 @@ def main():
                 "md5Checksum": item.get("md5Checksum"),
                 "webViewLink": item.get("webViewLink"),
                 "downloadUrl": f"{DRIVE_API}/files/{item['id']}?alt=media",
-                "account": source,
+                "account": account,
             }
-            for item in chosen
+            for account, item in chosen
         ]
-        print(f"{category}: {len(chosen)} archivos ({source or 'sin datos'})")
+        print(f"{category}: {len(chosen)} archivos combinados de ambas cuentas")
     total = sum(len(items) for items in inventory.values())
     if total == 0:
         raise RuntimeError("Drive inventory is empty; refusing to replace the last valid JSON.")
