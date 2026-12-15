@@ -762,6 +762,8 @@ class SeriesScreen(
                         val playlistUrls = ArrayList<String>()
                         val playlistTitles = ArrayList<String>()
                         val playlistPosters = ArrayList<String>()
+                        val playlistSeasons = ArrayList<Int>()
+                        val playlistEpisodes = ArrayList<Int>()
                         val playlistStartIndex = if (idx > 0) 1 else 0
                         var added = 0
 
@@ -778,6 +780,8 @@ class SeriesScreen(
                                 val parsedEpisode = numeroEpisodioMostrar(serie, season.numero, j + 1, episode)
                                 playlistTitles.add(playerTitle(season.numero, parsedEpisode, episodeTitle))
                                 playlistPosters.add(season.posterUrl)
+                                playlistSeasons.add(season.numero)
+                                playlistEpisodes.add(parsedEpisode)
                                 added++
                             }
                             if (added >= 6) break
@@ -792,7 +796,13 @@ class SeriesScreen(
                                 season = t.numero,
                                 episode = numeroEpisodioMostrar(serie, t.numero, idx + 1, cap),
                                 bannerUrl = serie.bannerUrl,
-                                startIndex = playlistStartIndex
+                                startIndex = playlistStartIndex,
+                                startPositionMs = listaSeguir.firstOrNull {
+                                    it.tipo == "serie" &&
+                                        normalizeProgressUrl(it.streamUrl) == normalizeProgressUrl(cap.streamUrl)
+                                }?.progreso?.toLong()?.coerceAtLeast(0L) ?: 0L,
+                                seasonNumbers = playlistSeasons,
+                                episodeNumbers = playlistEpisodes
                             )
                         }
                     }
