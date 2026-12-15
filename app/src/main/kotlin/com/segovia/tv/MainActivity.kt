@@ -753,8 +753,8 @@ guardarLista()
     }
     private fun guardarCapitulo(s: SerieDrive, t: Temporada, n: Int, c: Capitulo) {
         val episodioTitulo = limpiarTituloCapitulo(s.titulo, c)
-        // n sigue siendo el número interno de la temporada (por ejemplo S02E36).
-        // Solo el texto mostrado usa la numeración global.
+        // Guardamos el número SxxEyy real cuando está disponible; si no, el índice local.
+        // Así coincide con el identificador que usa la playlist de reproducción.
         val capituloPersistido = numeroCapituloPersistido(t.numero, n, c)
         val subtitulo = construirSubtitulo(t.numero, capituloPersistido, episodioTitulo)
         val uri = normalizeProgressUrl(c.streamUrl)
@@ -777,15 +777,7 @@ guardarLista()
         )
 
         seguir.removeAll {
-            it.tipo == "serie" &&
-                (
-                    normalizeProgressUrl(it.streamUrl) == uri ||
-                        (
-                            it.titulo.equals(s.titulo, ignoreCase = true) &&
-                                it.temporada == t.numero &&
-                                it.capitulo == n
-                            )
-                    )
+            coincideCapituloGuardado(s, t.numero, n, c, it)
         }
 
         seguir.add(0, item)
