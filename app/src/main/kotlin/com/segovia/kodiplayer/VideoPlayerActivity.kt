@@ -69,6 +69,7 @@ class VideoPlayerActivity : FragmentActivity() {
     private var userSeeking = false
     private var pendingSeekTargetMs: Long? = null
     private var pendingSeekStartedAtMs = 0L
+    private var pendingSeekConfirmedAtMs = 0L
     private lateinit var video: KodiVideoView
     private var lastError = "Sin errores registrados."
     private var engineStarted = false
@@ -1161,6 +1162,7 @@ class VideoPlayerActivity : FragmentActivity() {
         val target = (duration * bar.progress / 1000L).coerceIn(0L, duration)
         pendingSeekTargetMs = target
         pendingSeekStartedAtMs = SystemClock.elapsedRealtime()
+        pendingSeekConfirmedAtMs = 0L
         fullPos.text = formatTime(target)
         runKodi("Buscar posición") { KodiLib.player.seekTo(target) }
     }
@@ -1170,12 +1172,7 @@ class VideoPlayerActivity : FragmentActivity() {
         val st = KodiLib.player.currentState
         val d = st.durationMs.coerceAtLeast(0)
         val p = st.currentPositionMs().coerceAtLeast(0)
-        val pending = pendingSeekTargetMs
-        val waiting = pending != null &&
-            kotlin.math.abs(p - pending) > 2500L &&
-            SystemClock.elapsedRealtime() - pendingSeekStartedAtMs < 10000L
-        if (pending != null && !waiting) pendingSeekTargetMs = null
-        val shown = if (waiting) pending!! else p
+        val shown = stableDisplayedPosition(p, st.isPaused)
         fullPos.text = formatTime(shown)
         fullDur.text = formatTime(d)
         if (!userSeeking && d > 0) fullSeek.progress = (shown.coerceIn(0L, d) * 1000L / d).toInt()
@@ -1200,6 +1197,7 @@ class VideoPlayerActivity : FragmentActivity() {
             val target = (duration * bar.progress / 1000).coerceIn(0L, duration)
             pendingSeekTargetMs = target
             pendingSeekStartedAtMs = SystemClock.elapsedRealtime()
+            pendingSeekConfirmedAtMs = 0L
             positionText.text = formatTime(target)
             runKodi("Buscar posición") {
                 KodiLib.player.seekTo(target)
@@ -1213,16 +1211,7 @@ class VideoPlayerActivity : FragmentActivity() {
             val playerState = KodiLib.player.currentState
             val position = playerState.currentPositionMs().coerceAtLeast(0L)
             val duration = playerState.durationMs.coerceAtLeast(0L)
-            val pendingTarget = pendingSeekTargetMs
-            val waitingForSeek = pendingTarget != null &&
-                kotlin.math.abs(position - pendingTarget) > 2500L &&
-                SystemClock.elapsedRealtime() - pendingSeekStartedAtMs < 10000L
-
-            if (pendingTarget != null && !waitingForSeek) {
-                pendingSeekTargetMs = null
-            }
-
-            val displayedPosition = if (waitingForSeek) pendingTarget!! else position
+            val displayedPosition = stableDisplayedPosition(position, playerState.isPaused)
             positionText.text = formatTime(displayedPosition)
             durationText.text = formatTime(duration)
             seekBar.isEnabled = duration > 0L
@@ -1234,6 +1223,40 @@ class VideoPlayerActivity : FragmentActivity() {
         }.onFailure {
             recordError("No se pudo actualizar la barra de reproducción: ${it.message}")
         }
+    }
+
+    /**
+     * Kodi puede emitir durante unos instantes posiciones antiguas después de un seek.
+     * Conservamos el punto solicitado y lo hacemos avanzar suavemente hasta que la
+     * posición real se mantenga cerca del destino; así la barra no vuelve a cero.
+     */
+    private fun stableDisplayedPosition(actualPositionMs: Long, isPaused: Boolean): Long {
+        val target = pendingSeekTargetMs ?: return actualPositionMs
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = (now - pendingSeekStartedAtMs).coerceAtLeast(0L)
+        val closeToTarget = kotlin.math.abs(actualPositionMs - target) <= 2500L
+
+        if (closeToTarget) {
+            if (pendingSeekConfirmedAtMs == 0L) {
+                pendingSeekConfirmedAtMs = now
+            } else if (now - pendingSeekConfirmedAtMs >= 2200L) {
+                pendingSeekTargetMs = null
+                pendingSeekConfirmedAtMs = 0L
+                return actualPositionMs
+            }
+        } else {
+            // Una lectura antigua o un salto transitorio invalida la confirmación.
+            pendingSeekConfirmedAtMs = 0L
+        }
+
+        // Evita quedar anclado para siempre si el motor no confirma el salto.
+        if (elapsed >= 15000L) {
+            pendingSeekTargetMs = null
+            pendingSeekConfirmedAtMs = 0L
+            return actualPositionMs
+        }
+
+        return if (isPaused) target else target + elapsed
     }
 
     private fun formatTime(milliseconds: Long): String {
