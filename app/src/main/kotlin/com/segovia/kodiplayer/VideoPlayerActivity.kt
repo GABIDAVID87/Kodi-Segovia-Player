@@ -45,6 +45,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
+import com.segovia.tv.ui.ImageLoader
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
@@ -583,21 +584,15 @@ class VideoPlayerActivity : FragmentActivity() {
             playlistHeader.addView(metadata, LinearLayout.LayoutParams(0, -2, 1f))
             playlist.addView(playlistHeader, LinearLayout.LayoutParams(-1, dp(82)))
 
-            val bannerUrl = intent.getStringExtra("segovia_banner_url")?.trim().orEmpty()
-            if (bannerUrl.isNotBlank()) {
-                Thread {
-                    val bitmap = try {
-                        val connection = URL(bannerUrl).openConnection() as HttpURLConnection
-                        connection.connectTimeout = 8000
-                        connection.readTimeout = 10000
-                        connection.instanceFollowRedirects = true
-                        connection.inputStream.use { BitmapFactory.decodeStream(it) }.also { connection.disconnect() }
-                    } catch (_: Exception) { null }
-                    if (bitmap != null) runOnUiThread {
-                        if (!isFinishing) playlistBanner.setImageBitmap(bitmap)
-                    }
-                }.start()
-            }
+            // Usar el mismo cargador que las pantallas de Segovia TV.
+            // Además de URLs HTTP, resuelve driveasset:// mediante la caché
+            // autenticada de Google Drive; HttpURLConnection no entiende ese esquema.
+            val bannerUrl = sequenceOf(
+                intent.getStringExtra("segovia_banner_url"),
+                intent.getStringExtra("banner_url"),
+                intent.getStringExtra("bannerUrl")
+            ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.firstOrNull().orEmpty()
+            ImageLoader.load(this, bannerUrl, playlistBanner)
 
             playlist.addView(View(this).apply { setBackgroundColor(0x55777777) },
                 LinearLayout.LayoutParams(-1, dp(1)))
