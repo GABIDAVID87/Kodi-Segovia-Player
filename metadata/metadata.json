@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T23:28:50.204364+00:00",
+  "generatedAt": "2026-12-15T02:34:11.687725+00:00",
   "refreshHours": 6,
-  "totalFiles": 597,
+  "totalFiles": 596,
   "categories": {
     "banners": [
       {
@@ -4981,17 +4981,6 @@
         "md5Checksum": "54058a4b9237092d3f2b7e48ff0f17c7",
         "webViewLink": "https://drive.google.com/file/d/1RVQIHKjhtQNqsAgY9VXJLso3GfYIb_2s/view?usp=drivesdk",
         "downloadUrl": "https://www.googleapis.com/drive/v3/files/1RVQIHKjhtQNqsAgY9VXJLso3GfYIb_2s?alt=media",
-        "account": "principal"
-      },
-      {
-        "id": "1iqlvFrjpjUR4vr_ueDC4bFQII_D8NM9i",
-        "name": "Off Campus (2026).txt",
-        "mimeType": "text/plain",
-        "modifiedTime": "2026-09-15T10:30:03.621Z",
-        "size": "180",
-        "md5Checksum": "0c36fc0a3a5b8f9dafb24d317ba04f2b",
-        "webViewLink": "https://drive.google.com/file/d/1iqlvFrjpjUR4vr_ueDC4bFQII_D8NM9i/view?usp=drivesdk",
-        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1iqlvFrjpjUR4vr_ueDC4bFQII_D8NM9i?alt=media",
         "account": "principal"
       },
       {
