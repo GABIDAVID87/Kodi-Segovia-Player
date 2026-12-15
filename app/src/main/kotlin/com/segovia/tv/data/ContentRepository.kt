@@ -751,33 +751,41 @@ class ContentRepository(
     private fun findDirectAsset(map: JSONObject?, prefix: String, title: String): String? {
         if (map == null || title.isBlank()) return null
         val wanted = normalizeSynopsisName(title).replace(" ", "-")
+        // Comparación tolerante para diferencias de puntuación entre Drive y el catálogo.
+        val wantedCompact = wanted.filter { it.isLetterOrDigit() }
         val keys = map.keys()
         while (keys.hasNext()) {
             val key = keys.next()
             if (!key.startsWith(prefix, ignoreCase = true)) continue
-            val candidate = normalizeSynopsisName(key.removePrefix(prefix))
-                .replace(" ", "-")
-            if (candidate == wanted) {
-                return map.optString(key, "").trim().takeIf { it.isNotBlank() }
+            val candidate = normalizeSynopsisName(key.removePrefix(prefix)).replace(" ", "-")
+            val candidateCompact = candidate.filter { it.isLetterOrDigit() }
+            if (candidate == wanted || (wantedCompact.isNotBlank() && candidateCompact == wantedCompact)) {
+                val value = map.optString(key, "").trim()
+                if (value.isNotBlank()) {
+                    android.util.Log.d("SegoviaMetadata", "Asset asociado: " + title + " -> " + key)
+                    return value
+                }
             }
         }
+        android.util.Log.w("SegoviaMetadata", "No se encontró " + prefix + " para '" + title + "'. Claves disponibles=" + map.length())
         return null
     }
 
     private fun findDirectSynopsis(map: JSONObject?, title: String): String? {
         if (map == null || title.isBlank()) return null
         val normalized = normalizeSynopsisName(title).replace(" ", "-")
-        val candidates = linkedSetOf(
-            normalized,
-            normalized.replace("-", " "),
-            normalized.replace("-", "_")
-        )
+        val compact = normalized.filter { it.isLetterOrDigit() }
         val keys = map.keys()
         while (keys.hasNext()) {
             val key = keys.next()
             if (key.startsWith("poster:", true) || key.startsWith("banner:", true)) continue
             val normalizedKey = normalizeSynopsisName(key).replace(" ", "-")
-            if (normalizedKey in candidates) {
+            val exact = normalizedKey == normalized ||
+                normalizedKey == normalized.replace("-", " ") ||
+                normalizedKey == normalized.replace("-", "_")
+            val tolerant = compact.isNotBlank() &&
+                normalizedKey.filter { it.isLetterOrDigit() } == compact
+            if (exact || tolerant) {
                 val value = map.opt(key)
                 val text = when (value) {
                     is String -> value.trim()
@@ -785,9 +793,13 @@ class ContentRepository(
                         value.optString("descripcion", value.optString("description", value.optString("texto")))).trim()
                     else -> ""
                 }
-                if (text.isNotBlank() && text != SYNOPSIS_DEFAULT) return text
+                if (text.isNotBlank() && text != SYNOPSIS_DEFAULT) {
+                    android.util.Log.d("SegoviaMetadata", "Sinopsis asociada: " + title + " -> " + key)
+                    return text
+                }
             }
         }
+        android.util.Log.w("SegoviaMetadata", "No se encontró sinopsis para '" + title + "'. Claves=" + map.length())
         return null
     }
 
