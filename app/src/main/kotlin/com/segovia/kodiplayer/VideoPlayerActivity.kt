@@ -1382,15 +1382,22 @@ class VideoPlayerActivity : FragmentActivity() {
         if (durationMs <= 0L) return
 
         val playerItemTitle = state.item?.title?.ifBlank { state.item?.label.orEmpty() }.orEmpty()
-        if (progressUrls.size > 1 && playerItemTitle.isNotBlank()) {
-            val matched = progressTitles.indexOfFirst { title ->
-                title.isNotBlank() && (
-                    title.equals(playerItemTitle, ignoreCase = true) ||
-                    playerItemTitle.contains(title, ignoreCase = true) ||
-                    title.contains(playerItemTitle, ignoreCase = true)
-                )
+        if (progressUrls.size > 1) {
+            // Kodi informa el índice real de la playlist; es más fiable que comparar
+            // nombres de archivo cuando el contenedor MKV tiene un título distinto.
+            val kodiIndex = state.playlistPosition
+            if (kodiIndex in progressUrls.indices) {
+                currentPlaylistIndex = kodiIndex
+            } else if (playerItemTitle.isNotBlank()) {
+                val matched = progressTitles.indexOfFirst { title ->
+                    title.isNotBlank() && (
+                        title.equals(playerItemTitle, ignoreCase = true) ||
+                        playerItemTitle.contains(title, ignoreCase = true) ||
+                        title.contains(playerItemTitle, ignoreCase = true)
+                    )
+                }
+                if (matched >= 0) currentPlaylistIndex = matched
             }
-            if (matched >= 0) currentPlaylistIndex = matched
         }
 
         val index = currentPlaylistIndex.coerceIn(0, progressUrls.lastIndex)
