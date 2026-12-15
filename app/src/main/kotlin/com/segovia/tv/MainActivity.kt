@@ -890,7 +890,8 @@ guardarLista()
             guardado.capitulo,
             normalizeProgressUrl(guardado.streamUrl)
         )
-        return infoGuardada?.first?.numero == temporadaNumero &&
+        return infoGuardada != null &&
+            infoGuardada.first.numero == temporadaNumero &&
             infoGuardada.second == capituloLocal
     }
 
