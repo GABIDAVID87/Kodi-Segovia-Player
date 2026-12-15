@@ -63,6 +63,26 @@ def list_recursive(session, root_id):
                 output.append(item)
     return output
 
+def read_text_content(session, item):
+    """Embed small synopsis files in the manifest so the app need not make hundreds of Drive calls."""
+    file_id = item["id"]
+    mime_type = item.get("mimeType", "")
+    if mime_type.startswith("application/vnd.google-apps."):
+        export_mime = "text/plain" if mime_type in (
+            "application/vnd.google-apps.document",
+            "application/vnd.google-apps.presentation",
+        ) else "text/csv"
+        url = f"{DRIVE_API}/files/{file_id}/export"
+        response = session.get(url, params={"mimeType": export_mime}, timeout=60)
+    else:
+        response = session.get(
+            f"{DRIVE_API}/files/{file_id}",
+            params={"alt": "media", "supportsAllDrives": "true"},
+            timeout=60,
+        )
+    response.raise_for_status()
+    return response.content.decode("utf-8-sig").strip()
+
 def main():
     primary = os.environ.get("GOOGLE_SERVICE_ACCOUNT_PRIMARY", "").strip()
     backup = os.environ.get("GOOGLE_SERVICE_ACCOUNT_BACKUP", "").strip()
@@ -102,8 +122,9 @@ def main():
             except Exception as exc:
                 errors[f"{category}_{account}"] = str(exc)[:500]
                 print(f"WARNING {category}/{account}: {exc}", file=sys.stderr)
-        inventory[category] = [
-            {
+        inventory[category] = []
+        for account, item in chosen:
+            record = {
                 "id": item["id"],
                 "name": item.get("name", ""),
                 "mimeType": item.get("mimeType", ""),
@@ -114,8 +135,16 @@ def main():
                 "downloadUrl": f"{DRIVE_API}/files/{item['id']}?alt=media",
                 "account": account,
             }
-            for account, item in chosen
-        ]
+            # Las sinopsis son livianas: se publican dentro del JSON para que
+            # Android no tenga que realizar 200+ solicitudes independientes.
+            # Las imágenes nunca se incrustan ni se descargan durante el refresh.
+            if category in ("synopses", "season_synopses"):
+                try:
+                    record["content"] = read_text_content(sessions[account], item)
+                except Exception as exc:
+                    errors[f"{category}_{item['id']}"] = str(exc)[:300]
+                    print(f"WARNING no se pudo leer texto {item.get('name')}: {exc}", file=sys.stderr)
+            inventory[category].append(record)
         print(f"{category}: {len(chosen)} archivos combinados de ambas cuentas")
     total = sum(len(items) for items in inventory.values())
     if total == 0:
