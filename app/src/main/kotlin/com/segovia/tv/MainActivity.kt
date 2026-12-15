@@ -257,9 +257,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
-
-            while (seguir.size > 12) seguir.removeAt(seguir.lastIndex)
-            repararSeguirViendo()
+repararSeguirViendo()
             guardarLista()
             runOnUiThread { refrescarPantallaActual() }
         } catch (e: Exception) {
@@ -355,9 +353,7 @@ class MainActivity : AppCompatActivity() {
                         progreso = position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     )
                 )
-
-                while (seguir.size > 12) seguir.removeAt(seguir.lastIndex)
-                guardarLista()
+guardarLista()
                 refrescarPantallaActual()
                 return
             }
@@ -417,7 +413,7 @@ class MainActivity : AppCompatActivity() {
             repo.refreshAsync()
         })
         grid = GridScreen(this, nav, { null }, repo::displayName, { openMovie(it) }, { openSeries(it) })
-        home = HomeScreen(this, nav, { null }, repo::displayName, { repo.peliculas }, { seguir.toList() }, { openContinue(it) }, { openMovie(it) })
+        home = HomeScreen(this, nav, { null }, repo::displayName, { repo.peliculas }, { seguir.take(12).toList() }, { openContinue(it) }, { openMovie(it) })
         peliculas = PeliculasScreen(this, nav, grid)
         kids = KidsScreen(this, nav, grid)
         series = SeriesScreen(this, nav, { null }, repo::displayName, player, { seguir.toList() }) { s, t, n, c -> guardarCapitulo(s, t, n, c) }
@@ -442,6 +438,15 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         handledGoogleTvIntent = false
         handleGoogleTvIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::repo.isInitialized) {
+            cargarSeguir()
+            repararSeguirViendo()
+            refrescarPantallaActual()
+        }
     }
 
     /** Reproduce desde la tarjeta Watch Next de Android/Google TV. */
@@ -729,12 +734,16 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("seguir_viendo", MODE_PRIVATE).edit().putString("items", a.toString()).apply()
         syncWatchNext()
     }
-    private fun guardarPelicula(p: PeliculaDrive) {
-        val item = SeguirViendoItem(tipo = "pelicula", titulo = p.titulo, posterUrl = p.posterUrl, bannerUrl = p.bannerUrl, sinopsis = p.sinopsis, streamUrl = p.streamUrl, progreso = p.progreso)
-        seguir.removeAll { it.streamUrl == p.streamUrl }
+    private fun guardarPelicula(p: PeliculaDrive): Long {
+        val stream = normalizeProgressUrl(p.streamUrl)
+        val progresoExistente = seguir.firstOrNull {
+            it.tipo == "pelicula" && normalizeProgressUrl(it.streamUrl) == stream
+        }?.progreso?.toLong()?.coerceAtLeast(0L) ?: p.progreso.toLong().coerceAtLeast(0L)
+        val item = SeguirViendoItem(tipo = "pelicula", titulo = p.titulo, posterUrl = p.posterUrl, bannerUrl = p.bannerUrl, sinopsis = p.sinopsis, streamUrl = stream, progreso = progresoExistente.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        seguir.removeAll { it.tipo == "pelicula" && normalizeProgressUrl(it.streamUrl) == stream }
         seguir.add(0, item)
-        while (seguir.size > 12) seguir.removeAt(seguir.lastIndex)
         guardarLista()
+        return progresoExistente
     }
     private fun guardarCapitulo(s: SerieDrive, t: Temporada, n: Int, c: Capitulo) {
         val episodioTitulo = limpiarTituloCapitulo(s.titulo, c)
@@ -782,9 +791,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         seguir.add(0, item)
-
-        while (seguir.size > 12) seguir.removeAt(seguir.lastIndex)
-        guardarLista()
+guardarLista()
     }
 
     private fun buscarSerie(titulo: String): SerieDrive? {
@@ -1038,7 +1045,7 @@ class MainActivity : AppCompatActivity() {
             if (s != null) { serieSeleccionada = s; previousScreen = "Inicio"; currentScreen = "DetallesSerie"; series.showDetail(s); return }
         }
         val p = repo.peliculas.firstOrNull { it.streamUrl == item.streamUrl } ?: repo.kidsItems.filterIsInstance<com.segovia.tv.model.KidsItem.Movie>().map { it.data }.firstOrNull { it.streamUrl == item.streamUrl }
-        if (p != null) { previousScreen = "Inicio"; currentScreen = "DetallesPeli"; peliculaSeleccionada = p; movieDetails.show(p); return }
+        if (p != null) { previousScreen = "Inicio"; currentScreen = "DetallesPeli"; peliculaSeleccionada = p.copy(progreso = item.progreso); movieDetails.show(peliculaSeleccionada!!); return }
         player.play(item.streamUrl, item.titulo)
     }
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
