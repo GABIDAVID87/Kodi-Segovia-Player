@@ -56,6 +56,7 @@ import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import androidx.mediarouter.app.MediaRouteButton
 import androidx.fragment.app.FragmentActivity
+import androidx.activity.OnBackPressedCallback
 
 class VideoPlayerActivity : FragmentActivity() {
     private val scope = MainScope()
@@ -110,6 +111,22 @@ class VideoPlayerActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // Si la playlist lateral está abierta, ATRÁS solo la cierra.
+        // El reproductor permanece activo; ATRÁS vuelve a salir únicamente
+        // cuando el panel de capítulos ya está cerrado.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val panel = fullScreenPlaylistPanel
+                if (fullScreenPlayer && panel?.visibility == View.VISIBLE) {
+                    panel.visibility = View.GONE
+                    showPlayerOverlay()
+                    fullScreenPlaylistToggle?.requestFocus()
+                } else {
+                    finish()
+                }
+            }
+        })
         // La Activity se abre exclusivamente desde Segovia TV.
         // Mostrar inmediatamente una pantalla de reproducción mientras Kodi
         // inicializa el motor y prepara la playlist en segundo plano.
