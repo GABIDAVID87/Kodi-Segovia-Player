@@ -493,7 +493,7 @@ class VideoPlayerActivity : FragmentActivity() {
             if (cleaned.isBlank()) return ""
             if (seriesTitle.isNotBlank()) {
                 cleaned = cleaned.replaceFirst(
-                    Regex("^\u005c\u005cQ${seriesTitle}\u005c\u005cE\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    Regex("^" + Regex.escape(seriesTitle) + "\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
                     ""
                 )
             }
