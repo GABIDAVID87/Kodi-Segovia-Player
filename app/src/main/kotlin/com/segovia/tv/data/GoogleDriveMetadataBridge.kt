@@ -69,11 +69,13 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
     private data class Folder(val label: String, val id: String, val kind: Kind)
     private data class DriveFile(val id: String, val name: String, val mimeType: String)
 
-    fun downloadMetadataMap(): JSONObject {
+    fun downloadMetadataMap(forceRefresh: Boolean = false): JSONObject {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cachedJson = prefs.getString(PREF_METADATA_JSON, null)
         val lastSync = prefs.getLong(PREF_SYNC_TIME, 0L)
-        if (!cachedJson.isNullOrBlank() && System.currentTimeMillis() - lastSync < CACHE_TTL_MS) {
+        // Una actualización solicitada desde la app debe comprobar el manifiesto remoto.
+        // Los archivos que no cambiaron se reutilizan por MD5, sin volver a descargarlos.
+        if (!forceRefresh && !cachedJson.isNullOrBlank() && System.currentTimeMillis() - lastSync < CACHE_TTL_MS) {
             try {
                 val cached = JSONObject(cachedJson)
                 val cachedKeys = cached.keys().asSequence().toList()
