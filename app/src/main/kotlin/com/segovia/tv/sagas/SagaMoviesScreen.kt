@@ -28,7 +28,8 @@ class SagaMoviesScreen(
     private val nav: NavigationUi,
     private val token: () -> String?,
     private val name: (String) -> String,
-    private val player: ExternalPlayerLauncher
+    private val player: ExternalPlayerLauncher,
+    private val onPlay: (PeliculaDrive) -> Long = { it.progreso.toLong() }
 ) {
     private val d get() = activity.resources.displayMetrics.density
     private fun dp(v: Int) = UiUtils.dp(v, d)
@@ -154,7 +155,15 @@ class SagaMoviesScreen(
                     if (hasFocus) displayMovie(movie)
                 }
                 setOnClickListener {
-                    player.play(movie.streamUrl, name(cleanSagaTitle(movie.titulo)))
+                    val resumeMs = onPlay(movie).coerceAtLeast(0L)
+                    player.play(
+                        movie.streamUrl,
+                        name(cleanSagaTitle(movie.titulo)),
+                        bannerUrl = movie.bannerUrl,
+                        startPositionMs = resumeMs,
+                        posterUrl = movie.posterUrl,
+                        synopsis = movie.sinopsis
+                    )
                 }
             }
 
