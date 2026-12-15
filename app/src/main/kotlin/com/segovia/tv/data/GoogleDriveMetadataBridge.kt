@@ -464,9 +464,13 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
     }
 
     private fun normalizeName(value: String): String {
+        // Debe coincidir exactamente con ContentRepository.normalizeSynopsisName:
+        // allí se elimina el año entre paréntesis (p. ej. "(2023)") antes de
+        // comparar el nombre del catálogo con el archivo de Drive.
         val noAccents = Normalizer.normalize(value, Normalizer.Form.NFD)
             .replace("\\p{Mn}+".toRegex(), "")
-        return noAccents.substringBeforeLast(".")
+        return noAccents
+            .substringBefore("(")
             .removePrefix("#")
             .trim()
             .lowercase(Locale.ROOT)
