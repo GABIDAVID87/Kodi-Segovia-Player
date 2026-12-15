@@ -484,12 +484,49 @@ class VideoPlayerActivity : FragmentActivity() {
         }
         val seasonNumber = readNumber("segovia_season", "season", "EXTRA_SEGOVIA_SEASON")
         val episodeNumber = readNumber("segovia_episode", "episode", "EXTRA_SEGOVIA_EPISODE")
+
+        // El título recibido desde Segovia TV puede ser el nombre completo del archivo,
+        // incluyendo otra vez la serie, temporada y número de capítulo.
+        // En la cabecera mostramos únicamente el título real del capítulo, si existe.
+        fun cleanEpisodeTitle(rawTitle: String): String {
+            var cleaned = rawTitle.trim()
+            if (cleaned.isBlank()) return ""
+            if (seriesTitle.isNotBlank()) {
+                cleaned = cleaned.replaceFirst(
+                    Regex("^\u005c\u005cQ${seriesTitle}\u005c\u005cE\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    ""
+                )
+            }
+            if (seasonNumber > 0) {
+                cleaned = cleaned.replaceFirst(
+                    Regex("^(?:T|S|TEMPORADA)\\s*0*${seasonNumber}\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    ""
+                )
+            }
+            if (episodeNumber > 0) {
+                cleaned = cleaned.replaceFirst(
+                    Regex("^(?:(?:CAP[IÍ]TULO|EPISODIO)\\s*0*${episodeNumber}|E\\s*0*${episodeNumber})\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    ""
+                )
+            }
+            cleaned = cleaned.trim().trim('-', '–', '—', ':', '|', '·').trim()
+            if (cleaned.equals(seriesTitle, true)) return ""
+            return cleaned
+        }
+
+        val episodeTitle = sequenceOf(
+            intent.getStringExtra("segovia_episode_title"),
+            intent.getStringExtra("episode_title"),
+            intent.getStringExtra("chapter_title")
+        ).firstOrNull { !it.isNullOrBlank() }?.trim()
+            ?: cleanEpisodeTitle(movieTitle)
+
         val contentLine = TextView(this).apply {
             text = if (seriesTitle.isNotBlank()) buildString {
                 append(seriesTitle)
-                if (seasonNumber > 0) append("  ·  TEMPORADA ").append(seasonNumber)
+                if (seasonNumber > 0) append("  ·  T").append(seasonNumber)
                 if (episodeNumber > 0) append("  ·  CAPÍTULO ").append(episodeNumber)
-                if (movieTitle.isNotBlank() && !movieTitle.equals(seriesTitle, true)) append("  ·  ").append(movieTitle)
+                if (episodeTitle.isNotBlank()) append("  ·  ").append(episodeTitle)
             } else movieTitle
             setTextColor(0xffeeeeee.toInt())
             textSize = 15f
