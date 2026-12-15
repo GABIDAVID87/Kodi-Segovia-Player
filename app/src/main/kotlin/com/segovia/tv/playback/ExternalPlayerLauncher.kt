@@ -40,6 +40,10 @@ class ExternalPlayerLauncher(private val activity: Activity) {
         const val EXTRA_SEGOVIA_PROGRESS_JSON = "segovia_progress_json"
         // VLC VideoPlayerActivity reconoce "position" como posición inicial en milisegundos.
         const val EXTRA_START_POSITION_MS = "position"
+        const val EXTRA_MOVIE_POSTER = "segovia_movie_poster"
+        const val EXTRA_MOVIE_SYNOPSIS = "segovia_movie_synopsis"
+        const val EXTRA_EPISODE_SEASONS = "segovia_episode_seasons"
+        const val EXTRA_EPISODE_NUMBERS = "segovia_episode_numbers"
     }
 
     private val prefs by lazy {
@@ -169,7 +173,9 @@ class ExternalPlayerLauncher(private val activity: Activity) {
         episode: Int? = null,
         bannerUrl: String? = null,
         startIndex: Int = 0,
-        startPositionMs: Long = 0L
+        startPositionMs: Long = 0L,
+        seasonNumbers: List<Int> = emptyList(),
+        episodeNumbers: List<Int> = emptyList()
     ) {
 
         val count = minOf(
@@ -261,6 +267,13 @@ class ExternalPlayerLauncher(private val activity: Activity) {
                     EXTRA_SEGOVIA_POSTERS,
                     directPosters
                 )
+
+                if (seasonNumbers.isNotEmpty()) {
+                    putIntegerArrayListExtra(EXTRA_EPISODE_SEASONS, ArrayList(seasonNumbers.take(count)))
+                }
+                if (episodeNumbers.isNotEmpty()) {
+                    putIntegerArrayListExtra(EXTRA_EPISODE_NUMBERS, ArrayList(episodeNumbers.take(count)))
+                }
 
                 putExtra(
                     EXTRA_SEGOVIA_START_INDEX,
@@ -355,7 +368,9 @@ class ExternalPlayerLauncher(private val activity: Activity) {
         nextTitle: String? = null,
         nextSeason: Int? = null,
         nextEpisode: Int? = null,
-        startPositionMs: Long = 0L
+        startPositionMs: Long = 0L,
+        posterUrl: String? = null,
+        synopsis: String? = null
     ) {
 
         val finalUrl =
@@ -394,6 +409,8 @@ class ExternalPlayerLauncher(private val activity: Activity) {
                         bannerUrl
                     )
                 }
+                if (!posterUrl.isNullOrBlank()) putExtra(EXTRA_MOVIE_POSTER, posterUrl)
+                if (!synopsis.isNullOrBlank()) putExtra(EXTRA_MOVIE_SYNOPSIS, synopsis)
 
                 if (!nextUrl.isNullOrBlank()) {
 
