@@ -42,6 +42,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
@@ -89,6 +91,20 @@ class VideoPlayerActivity : FragmentActivity() {
     private var castSourceTitle: String = "Reproduciendo"
     private var localCastServer: LocalCastHttpServer? = null
 
+    private var progressUrls: List<String> = emptyList()
+    private var progressTitles: List<String> = emptyList()
+    private var progressPosters: List<String> = emptyList()
+    private var progressSeasons: List<Int> = emptyList()
+    private var progressEpisodes: List<Int> = emptyList()
+    private var progressSeriesTitle: String = ""
+    private var progressMovieTitle: String = ""
+    private var progressBannerUrl: String = ""
+    private var progressMoviePoster: String = ""
+    private var progressSynopsis: String = ""
+    private var progressIsSeries: Boolean = false
+    private var currentPlaylistIndex: Int = 0
+    private var lastProgressWriteAt: Long = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -121,6 +137,12 @@ class VideoPlayerActivity : FragmentActivity() {
                     updateSeekBar()
                     if (fullScreenPlayer) refreshFullScreen()
                     delay(250)
+                }
+            }
+            scope.launch {
+                while (true) {
+                    saveCurrentPlaybackProgress()
+                    delay(2000)
                 }
             }
             openIncomingIntentIfPresent()
@@ -481,7 +503,7 @@ class VideoPlayerActivity : FragmentActivity() {
         val isSeries = intent.getBooleanExtra("from_external", false) &&
             intent.getStringExtra("content_type").equals("series", ignoreCase = true) &&
             playlistUrls.size > 1 && playlistTitles.size > 1
-        var currentPlaylistIndex = intent.getIntExtra("segovia_direct_start_index", 0)
+        currentPlaylistIndex = intent.getIntExtra("segovia_direct_start_index", currentPlaylistIndex)
             .coerceAtLeast(0).coerceAtMost((playlistUrls.size - 1).coerceAtLeast(0))
         var previousEpisodeButton: ImageButton? = null
         var nextEpisodeButton: ImageButton? = null
@@ -1210,6 +1232,17 @@ class VideoPlayerActivity : FragmentActivity() {
             ?: intent.getStringExtra("title") ?: "Reproduciendo"
         setStatus("Cargando " + safeUrls.size + " capítulos en la playlist de Kodi…")
 
+        progressUrls = safeUrls
+        progressTitles = intent.getStringArrayListExtra("segovia_direct_titles")?.map { it.trim() }.orEmpty()
+        progressPosters = intent.getStringArrayListExtra("segovia_direct_posters")?.map { it.trim() }.orEmpty()
+        progressSeasons = intent.getIntegerArrayListExtra("segovia_episode_seasons")?.toList().orEmpty()
+        progressEpisodes = intent.getIntegerArrayListExtra("segovia_episode_numbers")?.toList().orEmpty()
+        progressSeriesTitle = intent.getStringExtra("segovia_series_title")
+            ?: intent.getStringExtra("series_title").orEmpty()
+        progressBannerUrl = intent.getStringExtra("segovia_banner_url").orEmpty()
+        progressIsSeries = intent.getStringExtra("content_type").equals("series", ignoreCase = true)
+        currentPlaylistIndex = startIndex
+
         val targets: List<MediaTarget> = safeUrls.map { MediaTarget.File(it) }
         KodiLib.playlist.clear(KodiPlaylist.VIDEO).then(
             onError = { recordError("No se pudo limpiar la playlist de Kodi: " + it.stackTraceToString()) }
@@ -1273,6 +1306,14 @@ class VideoPlayerActivity : FragmentActivity() {
             ?: "Reproduciendo"
         castSourceUrl = incomingUri.toString()
         castSourceTitle = title
+        progressUrls = listOf(incomingUri.toString())
+        progressTitles = listOf(title)
+        progressMovieTitle = title
+        progressMoviePoster = intent.getStringExtra("segovia_movie_poster").orEmpty()
+        progressBannerUrl = intent.getStringExtra("segovia_banner_url").orEmpty()
+        progressSynopsis = intent.getStringExtra("segovia_movie_synopsis").orEmpty()
+        progressIsSeries = false
+        currentPlaylistIndex = 0
         setStatus("Abriendo contenido recibido de Segovia TV: $title")
         try {
             // Mantener el orden de la versión que reproducía correctamente:
@@ -1328,6 +1369,124 @@ class VideoPlayerActivity : FragmentActivity() {
         } catch (t: Throwable) {
             recordError("Excepción al iniciar reproducción: ${t.stackTraceToString()}")
         }
+    }
+
+    private fun saveCurrentPlaybackProgress(force: Boolean = false) {
+        if (!engineStarted || progressUrls.isEmpty()) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastProgressWriteAt < 1700L) return
+
+        val state = runCatching { KodiLib.player.currentState }.getOrNull() ?: return
+        val durationMs = state.durationMs.coerceAtLeast(0L)
+        val positionMs = state.currentPositionMs().coerceAtLeast(0L)
+        if (durationMs <= 0L) return
+
+        val playerItemTitle = state.item?.title?.ifBlank { state.item?.label.orEmpty() }.orEmpty()
+        if (progressUrls.size > 1 && playerItemTitle.isNotBlank()) {
+            val matched = progressTitles.indexOfFirst { title ->
+                title.isNotBlank() && (
+                    title.equals(playerItemTitle, ignoreCase = true) ||
+                    playerItemTitle.contains(title, ignoreCase = true) ||
+                    title.contains(playerItemTitle, ignoreCase = true)
+                )
+            }
+            if (matched >= 0) currentPlaylistIndex = matched
+        }
+
+        val index = currentPlaylistIndex.coerceIn(0, progressUrls.lastIndex)
+        val streamUrl = progressUrls.getOrNull(index).orEmpty()
+        if (streamUrl.isBlank()) return
+        val title = progressTitles.getOrNull(index).orEmpty()
+            .ifBlank { progressMovieTitle.ifBlank { castSourceTitle } }
+        val coordinates = parseEpisodeCoordinates(title)
+        val season = progressSeasons.getOrNull(index) ?: coordinates.first
+        val episode = progressEpisodes.getOrNull(index) ?: coordinates.second
+        val isSeries = progressIsSeries || progressSeriesTitle.isNotBlank()
+        val mediaTitle = if (isSeries) progressSeriesTitle else title
+        if (mediaTitle.isBlank()) return
+
+        val prefs = getSharedPreferences("seguir_viendo", MODE_PRIVATE)
+        val oldArray = runCatching { JSONArray(prefs.getString("items", "[]") ?: "[]") }
+            .getOrElse { JSONArray() }
+        val updated = JSONArray()
+        val normalizedUrl = normalizeProgressUrlForStore(streamUrl)
+        val poster = if (isSeries) progressPosters.getOrNull(index).orEmpty() else progressMoviePoster
+        val subtitle = if (isSeries) {
+            buildString {
+                if (season > 0) append("Temporada ").append(season)
+                if (episode > 0) {
+                    if (isNotEmpty()) append(" · ")
+                    append("Capítulo ").append(episode)
+                }
+            }
+        } else ""
+
+        val record = JSONObject().apply {
+            put("tipo", if (isSeries) "serie" else "pelicula")
+            put("titulo", mediaTitle)
+            put("subtitulo", subtitle)
+            put("posterUrl", poster)
+            put("bannerUrl", progressBannerUrl)
+            put("sinopsis", progressSynopsis)
+            put("streamUrl", streamUrl)
+            put("temporada", if (isSeries) season else 0)
+            put("capitulo", if (isSeries) episode else 0)
+            put("progreso", positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        }
+
+        var inserted = false
+        for (i in 0 until oldArray.length()) {
+            val old = oldArray.optJSONObject(i) ?: continue
+            val oldUrl = normalizeProgressUrlForStore(old.optString("streamUrl"))
+            val sameIdentity = if (isSeries) {
+                old.optString("tipo") == "serie" &&
+                    (oldUrl == normalizedUrl ||
+                        (old.optString("titulo").equals(mediaTitle, true) &&
+                            old.optInt("temporada") == season &&
+                            old.optInt("capitulo") == episode))
+            } else {
+                old.optString("tipo") == "pelicula" && oldUrl == normalizedUrl
+            }
+            if (sameIdentity) {
+                if (!inserted) {
+                    updated.put(record)
+                    inserted = true
+                }
+            } else {
+                updated.put(old)
+            }
+        }
+        if (!inserted) updated.put(0, record)
+
+        if (prefs.edit().putString("items", updated.toString()).commit()) {
+            lastProgressWriteAt = now
+            Log.d("SegoviaProgress", "Guardado ${if (isSeries) "S${season}E${episode}" else mediaTitle}: ${positionMs}/${durationMs} ms")
+        }
+    }
+
+    private fun parseEpisodeCoordinates(title: String): Pair<Int, Int> {
+        val seasonEpisode = Regex("(?i)\\bT(?:emporada)?\\s*(\\d+).*?(?:Cap[ií]tulo|E)\\s*(\\d+)").find(title)
+        if (seasonEpisode != null) {
+            return (seasonEpisode.groupValues[1].toIntOrNull() ?: 0) to
+                (seasonEpisode.groupValues[2].toIntOrNull() ?: 0)
+        }
+        val compact = Regex("(?i)S(\\d{1,2})E(\\d{1,3})").find(title)
+        return if (compact != null) {
+            (compact.groupValues[1].toIntOrNull() ?: 0) to
+                (compact.groupValues[2].toIntOrNull() ?: 0)
+        } else 0 to 0
+    }
+
+    private fun normalizeProgressUrlForStore(raw: String): String = raw.trim().trimEnd('/')
+
+    override fun onPause() {
+        saveCurrentPlaybackProgress(force = true)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        saveCurrentPlaybackProgress(force = true)
+        super.onStop()
     }
 
     private fun runKodi(label: String, operation: () -> app.gyrolet.kodilib.KodiCall<*>) {
@@ -1389,6 +1548,7 @@ class VideoPlayerActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        saveCurrentPlaybackProgress(force = true)
         castSessionListener?.let { listener ->
             runCatching { castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java) }
         }
