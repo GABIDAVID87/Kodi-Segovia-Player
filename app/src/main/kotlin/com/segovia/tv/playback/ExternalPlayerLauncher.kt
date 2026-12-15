@@ -198,6 +198,8 @@ class ExternalPlayerLauncher(private val activity: Activity) {
         val directUrls = ArrayList<String>()
         val directTitles = ArrayList<String>()
         val directPosters = ArrayList<String>()
+        val directSeasons = ArrayList<Int>()
+        val directEpisodes = ArrayList<Int>()
 
         for (i in 0 until count) {
 
@@ -221,6 +223,8 @@ class ExternalPlayerLauncher(private val activity: Activity) {
                     ""
                 }
             )
+            if (i < seasonNumbers.size) directSeasons.add(seasonNumbers[i])
+            if (i < episodeNumbers.size) directEpisodes.add(episodeNumbers[i])
         }
 
         if (directUrls.isEmpty()) {
@@ -268,11 +272,11 @@ class ExternalPlayerLauncher(private val activity: Activity) {
                     directPosters
                 )
 
-                if (seasonNumbers.isNotEmpty()) {
-                    putIntegerArrayListExtra(EXTRA_EPISODE_SEASONS, ArrayList(seasonNumbers.take(count)))
+                if (directSeasons.size == directUrls.size) {
+                    putIntegerArrayListExtra(EXTRA_EPISODE_SEASONS, directSeasons)
                 }
-                if (episodeNumbers.isNotEmpty()) {
-                    putIntegerArrayListExtra(EXTRA_EPISODE_NUMBERS, ArrayList(episodeNumbers.take(count)))
+                if (directEpisodes.size == directUrls.size) {
+                    putIntegerArrayListExtra(EXTRA_EPISODE_NUMBERS, directEpisodes)
                 }
 
                 putExtra(
