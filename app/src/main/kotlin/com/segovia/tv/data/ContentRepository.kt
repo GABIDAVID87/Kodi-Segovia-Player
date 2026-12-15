@@ -269,7 +269,7 @@ class ContentRepository(
             // Sincronización directa desde Google Drive. El bridge intenta primero
             // la cuenta principal y, ante cualquier fallo, la secundaria. Cada intento
             // es completo y aislado; nunca mezcla resultados parciales de ambas cuentas.
-            val metadata = GoogleDriveMetadataBridge(context).downloadMetadataMap()
+            val metadata = GoogleDriveMetadataBridge(context).downloadMetadataMap(forceRefresh = true)
             if (metadata.length() == 0) {
                 throw IllegalStateException("Google Drive devolvió un catálogo de metadatos vacío")
             }
