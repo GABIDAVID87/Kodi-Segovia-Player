@@ -38,6 +38,7 @@ import com.segovia.tv.model.Temporada
 import com.segovia.tv.peliculas.PeliculasScreen
 import com.segovia.tv.playback.ExternalPlayerLauncher
 import com.segovia.tv.series.SeriesScreen
+import com.segovia.tv.series.SegoviaEpisodeParser
 import com.segovia.tv.sagas.SagaMoviesScreen
 import com.segovia.tv.ui.NavigationUi
 import org.json.JSONArray
@@ -402,6 +403,9 @@ guardarLista()
         cargarSeguir()
         repo = ContentRepository(this, {
             runOnUiThread {
+                // La lista persistida es la fuente de verdad del progreso.
+                // El refresco del catálogo nunca debe reemplazarla con progreso=0.
+                cargarSeguir()
                 repararSeguirViendo()
                 syncWatchNext()
                 when (currentScreen) { "Inicio" -> showHome(); "Peliculas" -> showMovies(); "Series" -> showSeries(); "Kids" -> showKids() }
@@ -751,20 +755,12 @@ guardarLista()
         val episodioTitulo = limpiarTituloCapitulo(s.titulo, c)
         // n sigue siendo el número interno de la temporada (por ejemplo S02E36).
         // Solo el texto mostrado usa la numeración global.
-        val capituloMostrar = numeroCapituloGlobal(s, t.numero, n)
-        val subtitulo = construirSubtitulo(t.numero, capituloMostrar, episodioTitulo)
+        val capituloPersistido = numeroCapituloPersistido(t.numero, n, c)
+        val subtitulo = construirSubtitulo(t.numero, capituloPersistido, episodioTitulo)
         val uri = normalizeProgressUrl(c.streamUrl)
 
         val progresoExistente = seguir.firstOrNull {
-            it.tipo == "serie" &&
-                (
-                    normalizeProgressUrl(it.streamUrl) == uri ||
-                        (
-                            it.titulo.equals(s.titulo, ignoreCase = true) &&
-                                it.temporada == t.numero &&
-                                it.capitulo == n
-                            )
-                    )
+            coincideCapituloGuardado(s, t.numero, n, c, it)
         }?.progreso ?: 0
 
         val item = SeguirViendoItem(
@@ -776,7 +772,7 @@ guardarLista()
             sinopsis = limpiarSinopsis(c.sinopsis),
             streamUrl = uri,
             temporada = t.numero,
-            capitulo = n,
+            capitulo = capituloPersistido,
             progreso = progresoExistente
         )
 
@@ -815,15 +811,7 @@ guardarLista()
         capituloNumero: Int,
         uri: String
     ): Triple<Temporada, Int, Capitulo>? {
-        if (temporadaNumero > 0 && capituloNumero > 0) {
-            val temporada = serie.temporadas.firstOrNull { it.numero == temporadaNumero }
-            val capitulo = temporada?.capitulos?.getOrNull(capituloNumero - 1)
-
-            if (temporada != null && capitulo != null) {
-                return Triple(temporada, capituloNumero, capitulo)
-            }
-        }
-
+        // La URL es la identidad más precisa mientras siga disponible.
         if (uri.isNotBlank()) {
             for (temporada in serie.temporadas) {
                 for ((index, capitulo) in temporada.capitulos.withIndex()) {
@@ -834,7 +822,76 @@ guardarLista()
             }
         }
 
+        val temporada = serie.temporadas.firstOrNull { it.numero == temporadaNumero }
+        if (temporada == null || capituloNumero <= 0) return null
+
+        // Los registros recientes guardan el número real SxxEyy (por ejemplo E36).
+        val episodioReal = temporada.capitulos.withIndex().firstOrNull { (_, capitulo) ->
+            val parsed = SegoviaEpisodeParser.parse(capitulo.titulo)
+                ?: SegoviaEpisodeParser.parse(capitulo.streamUrl)
+            parsed?.temporada == temporadaNumero && parsed.episodio == capituloNumero
+        }
+        if (episodioReal != null) {
+            return Triple(temporada, episodioReal.index + 1, episodioReal.value)
+        }
+
+        // Algunos builds anteriores guardaban un índice global entre temporadas.
+        val episodiosAnteriores = serie.temporadas
+            .filter { it.numero < temporadaNumero }
+            .sumOf { it.capitulos.size }
+        val indiceDesdeGlobal = capituloNumero - episodiosAnteriores
+        if (episodiosAnteriores > 0 && indiceDesdeGlobal in 1..temporada.capitulos.size) {
+            val capitulo = temporada.capitulos[indiceDesdeGlobal - 1]
+            return Triple(temporada, indiceDesdeGlobal, capitulo)
+        }
+
+        // Compatibilidad con registros que ya guardaban el índice local.
+        val capituloLocal = temporada.capitulos.getOrNull(capituloNumero - 1)
+        if (capituloLocal != null) {
+            return Triple(temporada, capituloNumero, capituloLocal)
+        }
+
         return null
+    }
+
+    private fun numeroCapituloPersistido(
+        temporadaNumero: Int,
+        capituloLocal: Int,
+        capitulo: Capitulo
+    ): Int {
+        val parsed = SegoviaEpisodeParser.parse(capitulo.titulo)
+            ?: SegoviaEpisodeParser.parse(capitulo.streamUrl)
+        return parsed
+            ?.takeIf { it.temporada == temporadaNumero }
+            ?.episodio
+            ?: capituloLocal
+    }
+
+    private fun coincideCapituloGuardado(
+        serie: SerieDrive,
+        temporadaNumero: Int,
+        capituloLocal: Int,
+        capitulo: Capitulo,
+        guardado: SeguirViendoItem
+    ): Boolean {
+        if (guardado.tipo != "serie" ||
+            !guardado.titulo.equals(serie.titulo, ignoreCase = true) ||
+            guardado.temporada != temporadaNumero
+        ) return false
+
+        val uriActual = normalizeProgressUrl(capitulo.streamUrl)
+        if (uriActual.isNotBlank() &&
+            normalizeProgressUrl(guardado.streamUrl) == uriActual
+        ) return true
+
+        val infoGuardada = obtenerInfoCapitulo(
+            serie,
+            guardado.temporada,
+            guardado.capitulo,
+            normalizeProgressUrl(guardado.streamUrl)
+        )
+        return infoGuardada?.first?.numero == temporadaNumero &&
+            infoGuardada.second == capituloLocal
     }
 
     private fun buscarCapituloPorUri(
@@ -1001,7 +1058,7 @@ guardarLista()
                 val episodioTitulo = limpiarTituloCapitulo(serie.titulo, info.third)
                 construirSubtitulo(
                     info.first.numero,
-                    numeroCapituloGlobal(serie, info.first.numero, info.second),
+                    numeroCapituloPersistido(info.first.numero, info.second, info.third),
                     episodioTitulo
                 )
             } else {
@@ -1028,7 +1085,9 @@ guardarLista()
                 posterUrl = poster,
                 bannerUrl = banner,
                 sinopsis = nuevaSinopsis,
-                streamUrl = nuevoStream
+                streamUrl = nuevoStream,
+                temporada = info?.first?.numero ?: item.temporada,
+                capitulo = info?.let { numeroCapituloPersistido(it.first.numero, it.second, it.third) } ?: item.capitulo
                 // IMPORTANTE: no modificamos "progreso".
             )
 
