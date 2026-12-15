@@ -135,7 +135,7 @@ class VideoPlayerActivity : FragmentActivity() {
         val loadingRoot = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             val loadingText = TextView(this@VideoPlayerActivity).apply {
-                text = "SEGOVIA TV\\n\\nPreparando reproducción…"
+                text = "SEGOVIA TV\n\nPreparando reproducción…"
                 setTextColor(Color.WHITE)
                 textSize = 20f
                 gravity = Gravity.CENTER
@@ -206,7 +206,7 @@ class VideoPlayerActivity : FragmentActivity() {
             val root = findViewById<FrameLayout>(android.R.id.content)
                 ?.getChildAt(0) as? FrameLayout ?: return@runOnUiThread
             val label = root.getChildAt(0) as? TextView ?: return@runOnUiThread
-            label.text = "SEGOVIA TV\\n\\n$message"
+            label.text = "SEGOVIA TV\n\n$message"
         }
     }
 
