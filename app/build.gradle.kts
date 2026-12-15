@@ -26,8 +26,8 @@ android {
         applicationId = "com.segovia.kodiplayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0-segovia-tv"
+        versionCode = 4
+        versionName = "1.2.1-segovia-tv"
 
         buildConfigField(
             "String",
