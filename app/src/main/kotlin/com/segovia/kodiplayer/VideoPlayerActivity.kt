@@ -796,11 +796,13 @@ class VideoPlayerActivity : FragmentActivity() {
             isFocusable = true
             isFocusableInTouchMode = false
             minimumHeight = dp(1)
-            progressTintList = ColorStateList.valueOf(0xffffd329.toInt())
-            thumbTintList = ColorStateList.valueOf(0xffffd329.toInt())
+            // Sin foco, la barra y el control se muestran en blanco como los demás botones.
+            // Al recibir el foco del mando, cambian a amarillo Segovia.
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
             progressBackgroundTintList = ColorStateList.valueOf(0x66777777)
             setOnFocusChangeListener { _, focused ->
-                val color = if (focused) 0xffffd329.toInt() else 0xff888888.toInt()
+                val color = if (focused) 0xffffd329.toInt() else Color.WHITE
                 progressTintList = ColorStateList.valueOf(color)
                 thumbTintList = ColorStateList.valueOf(color)
             }
