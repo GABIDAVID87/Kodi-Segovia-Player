@@ -530,6 +530,7 @@ class VideoPlayerActivity : FragmentActivity() {
             } else movieTitle
             setTextColor(0xffeeeeee.toInt())
             textSize = 15f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
