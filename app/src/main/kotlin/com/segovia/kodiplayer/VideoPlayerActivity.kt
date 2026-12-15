@@ -139,7 +139,7 @@ class VideoPlayerActivity : FragmentActivity() {
                 setTextColor(Color.WHITE)
                 textSize = 20f
                 gravity = Gravity.CENTER
-                setLineSpacing(dp(8), 1f)
+                setLineSpacing(dp(8).toFloat(), 1f)
                 isFocusable = false
             }
             addView(
