@@ -174,6 +174,7 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
                 val files = categories.optJSONArray(category) ?: JSONArray()
                 var reused = 0
                 var downloaded = 0
+                var failed = 0
                 for (i in 0 until files.length()) {
                     val item = files.optJSONObject(i) ?: continue
                     val id = item.optString("id").trim()
@@ -182,30 +183,36 @@ internal class GoogleDriveMetadataBridge(private val context: Context) {
                     val md5 = item.optString("md5Checksum").trim()
                     val mimeType = item.optString("mimeType")
                     if (id.isBlank() || name.isBlank()) continue
-                    val serviceJson = accountJson[account].orEmpty()
-                    if (serviceJson.isBlank()) throw IllegalStateException("No está disponible la cuenta de servicio $account")
-                    val token = tokens.getOrPut(account) {
-                        val service = JSONObject(serviceJson)
-                        createAccessToken(service.getString("client_email"), service.getString("private_key"))
+                    try {
+                        val serviceJson = accountJson[account].orEmpty()
+                        if (serviceJson.isBlank()) throw IllegalStateException("No está disponible la cuenta de servicio $account")
+                        val token = tokens.getOrPut(account) {
+                            val service = JSONObject(serviceJson)
+                            createAccessToken(service.getString("client_email"), service.getString("private_key"))
+                        }
+                        val directory = accountDirs.getOrPut(account) {
+                            File(context.filesDir, "$CACHE_DIR/$account").apply { mkdirs() }
+                        }
+                        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+                        val localFile = File(directory, "${id}_$safeName")
+                        val oldMd5 = prefs.getString("drive_md5_$id", null)
+                        val readyFile = localFile.exists() && localFile.length() > 0 && !md5.isBlank() && oldMd5 == md5
+                        val resolved = if (readyFile) {
+                            reused++
+                            localFile
+                        } else {
+                            val fresh = downloadFile(token, DriveFile(id, name, mimeType), directory)
+                            editor.putString("drive_md5_$id", md5)
+                            downloaded++
+                            fresh
+                        }
+                        indexDownloadedFile(result, kind, name, resolved)
+                    } catch (fileError: Exception) {
+                        failed++
+                        Log.e(TAG, "Se omite el archivo $name ($category); continúa la sincronización.", fileError)
                     }
-                    val directory = accountDirs.getOrPut(account) {
-                        File(context.filesDir, "$CACHE_DIR/$account").apply { mkdirs() }
-                    }
-                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
-                    val localFile = File(directory, "${id}_$safeName")
-                    val oldMd5 = prefs.getString("drive_md5_$id", null)
-                    val readyFile = localFile.exists() && localFile.length() > 0 && !md5.isBlank() && oldMd5 == md5
-                    val resolved = if (readyFile) {
-                        reused++
-                        localFile
-                    } else {
-                        val fresh = downloadFile(token, DriveFile(id, name, mimeType), directory)
-                        editor.putString("drive_md5_$id", md5)
-                        downloaded++
-                        fresh
-                    }
-                    indexDownloadedFile(result, kind, name, resolved)
                 }
+                if (failed > 0) Log.w(TAG, "JSON GitHub $category: $failed archivos fallaron; se conservaron los demás.")
                 Log.i(TAG, "JSON GitHub $category: ${files.length()} listados, $reused reutilizados, $downloaded descargados.")
             }
             val posterCount = result.keys().asSequence().count { it.startsWith("poster:", true) }
