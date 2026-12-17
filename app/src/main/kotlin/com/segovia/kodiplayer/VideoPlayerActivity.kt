@@ -1528,6 +1528,7 @@ class VideoPlayerActivity : FragmentActivity() {
             put("temporada", if (isSeries) season else 0)
             put("capitulo", if (isSeries) episode else 0)
             put("progreso", positionMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            put("duracionMs", durationMs)
         }
 
         var inserted = false
