@@ -6,7 +6,8 @@ data class PeliculaDrive(
     val bannerUrl:String,
     val sinopsis:String,
     val streamUrl:String,
-    val progreso:Int=0
+    val progreso:Int=0,
+    val duracionMs:Long=0L
 )
 
 data class Capitulo(
