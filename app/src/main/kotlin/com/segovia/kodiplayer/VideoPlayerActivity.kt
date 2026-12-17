@@ -458,41 +458,55 @@ class VideoPlayerActivity : FragmentActivity() {
         val seasonNumber = readNumber("segovia_season", "season", "EXTRA_SEGOVIA_SEASON")
         val episodeNumber = readNumber("segovia_episode", "episode", "EXTRA_SEGOVIA_EPISODE")
 
-        // El título recibido desde Segovia TV puede ser el nombre completo del archivo,
-        // incluyendo otra vez la serie, temporada y número de capítulo.
-        // En la cabecera mostramos únicamente el título real del capítulo, si existe.
+        // El archivo puede repetir el nombre base de la serie sin el año, por ejemplo
+        // "1883 - T1 - Capítulo 1", aunque el catálogo muestre "1883 (2021)".
+        // Se elimina ese prefijo y los datos de temporada/capítulo para dejar
+        // únicamente el título descriptivo real del episodio, si existe.
         fun cleanEpisodeTitle(rawTitle: String): String {
             var cleaned = rawTitle.trim()
             if (cleaned.isBlank()) return ""
-            if (seriesTitle.isNotBlank()) {
+            fun trimSeparators(value: String) =
+                value.trim().trim('-', '–', '—', ':', '|', '·', '_').trim()
+
+            val seriesBase = seriesTitle.replace(Regex("\\s*\\(\\d{4}\\)\\s*$"), "").trim()
+            if (seriesBase.isNotBlank()) {
                 cleaned = cleaned.replaceFirst(
-                    Regex("^" + Regex.escape(seriesTitle) + "\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    Regex("^" + Regex.escape(seriesBase) + "(?:\\s*\\(\\d{4}\\))?\\s*", RegexOption.IGNORE_CASE),
                     ""
                 )
             }
+            cleaned = trimSeparators(cleaned)
+
             if (seasonNumber > 0) {
                 cleaned = cleaned.replaceFirst(
-                    Regex("^(?:T|S|TEMPORADA)\\s*0*${seasonNumber}\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    Regex("^(?:T|S|TEMPORADA|SEASON)\\s*0*${seasonNumber}\\b\\s*", RegexOption.IGNORE_CASE),
                     ""
                 )
+                cleaned = trimSeparators(cleaned)
             }
             if (episodeNumber > 0) {
                 cleaned = cleaned.replaceFirst(
-                    Regex("^(?:(?:CAP[IÍ]TULO|EPISODIO)\\s*0*${episodeNumber}|E\\s*0*${episodeNumber})\\s*[-–—:|·]*\\s*", RegexOption.IGNORE_CASE),
+                    Regex("^(?:(?:CAP[IÍ]TULO|EPISODIO|EPISODE)\\s*0*${episodeNumber}|E\\s*0*${episodeNumber})\\b\\s*", RegexOption.IGNORE_CASE),
                     ""
                 )
+                cleaned = trimSeparators(cleaned)
             }
-            cleaned = cleaned.trim().trim('-', '–', '—', ':', '|', '·').trim()
-            if (cleaned.equals(seriesTitle, true)) return ""
-            return cleaned
+
+            if (Regex("^(?:T|S|TEMPORADA|SEASON)\\s*\\d+\\b", RegexOption.IGNORE_CASE).containsMatchIn(cleaned) ||
+                Regex("^(?:CAP[IÍ]TULO|EPISODIO|EPISODE|E)\\s*\\d+\\b", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)
+            ) return ""
+            if (cleaned.equals(seriesTitle, true) || cleaned.equals(seriesBase, true)) return ""
+            return trimSeparators(cleaned)
         }
 
         val episodeTitle = sequenceOf(
             intent.getStringExtra("segovia_episode_title"),
             intent.getStringExtra("episode_title"),
-            intent.getStringExtra("chapter_title")
-        ).firstOrNull { !it.isNullOrBlank() }?.trim()
-            ?: cleanEpisodeTitle(movieTitle)
+            intent.getStringExtra("chapter_title"),
+            movieTitle
+        ).firstOrNull { !it.isNullOrBlank() }
+            ?.let { cleanEpisodeTitle(it) }
+            .orEmpty()
 
         val contentLine = TextView(this).apply {
             text = if (seriesTitle.isNotBlank()) buildString {
