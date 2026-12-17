@@ -614,7 +614,9 @@ class SeriesScreen(
                     }
 
                     val progresoMs = itemGuardado?.progreso?.toLong()?.coerceAtLeast(0L) ?: 0L
-                    val duracionMs = durationToMs(cap.duracion)
+                    // Preferir duración real informada por el reproductor; la duración del catálogo puede ser incorrecta.
+                    val duracionGuardadaMs = itemGuardado?.duracionMs ?: 0L
+                    val duracionMs = if (duracionGuardadaMs > 0L) duracionGuardadaMs else durationToMs(cap.duracion)
 
                     val progressPercent: Float =
                         if (progresoMs > 0L && duracionMs > 0L) {
