@@ -1,10 +1,43 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T03:44:33.102119+00:00",
+  "generatedAt": "2026-12-18T13:44:38.112375+00:00",
   "refreshHours": 6,
-  "totalFiles": 622,
+  "totalFiles": 631,
   "categories": {
     "banners": [
+      {
+        "id": "1PhgWJM5spIt3pDIsrqmWuQ_NWg510gOC",
+        "name": "Volver al futuro III (1990).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T13:33:16.663Z",
+        "size": "378137",
+        "md5Checksum": "6a65ae91bafaff003701c80ac4283245",
+        "webViewLink": "https://drive.google.com/file/d/1PhgWJM5spIt3pDIsrqmWuQ_NWg510gOC/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1PhgWJM5spIt3pDIsrqmWuQ_NWg510gOC?alt=media",
+        "account": "principal"
+      },
+      {
+        "id": "1gEQUwKO18PP4bY_UYDMzwB-h1BpKm48L",
+        "name": "Volver al futuro II (1989).png",
+        "mimeType": "image/png",
+        "modifiedTime": "2026-12-18T13:20:37.043Z",
+        "size": "3590471",
+        "md5Checksum": "9ab9d3fc8b69a05c4ca8adc599a25a73",
+        "webViewLink": "https://drive.google.com/file/d/1gEQUwKO18PP4bY_UYDMzwB-h1BpKm48L/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1gEQUwKO18PP4bY_UYDMzwB-h1BpKm48L?alt=media",
+        "account": "principal"
+      },
+      {
+        "id": "1WsHdo8koz6yrWZdap1aBj0BqPpXTaf7F",
+        "name": "Volver al futuro (1985).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T12:55:18.250Z",
+        "size": "4259432",
+        "md5Checksum": "9f8928839ddcceccef75459643714ae5",
+        "webViewLink": "https://drive.google.com/file/d/1WsHdo8koz6yrWZdap1aBj0BqPpXTaf7F/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1WsHdo8koz6yrWZdap1aBj0BqPpXTaf7F?alt=media",
+        "account": "principal"
+      },
       {
         "id": "1ToaED0uHx6XS64fCu9LeY7khqdl_4czS",
         "name": "Inuyasha (2000).jpg",
@@ -1668,6 +1701,39 @@
       }
     ],
     "posters": [
+      {
+        "id": "1h4fTopRRptb_imjm_aS5vVUX7-rMYsNk",
+        "name": "Volver al futuro III (1990).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T13:33:26.541Z",
+        "size": "724984",
+        "md5Checksum": "e91a9606f53448022fdb9dd8f54b342d",
+        "webViewLink": "https://drive.google.com/file/d/1h4fTopRRptb_imjm_aS5vVUX7-rMYsNk/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1h4fTopRRptb_imjm_aS5vVUX7-rMYsNk?alt=media",
+        "account": "principal"
+      },
+      {
+        "id": "15L3BAcP4Tzdy6SA8azZXdfj85qSFiJ_L",
+        "name": "Volver al futuro II (1989).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T13:22:25.166Z",
+        "size": "589738",
+        "md5Checksum": "9caf8b8f470c00e8f90d5be2a2ef8714",
+        "webViewLink": "https://drive.google.com/file/d/15L3BAcP4Tzdy6SA8azZXdfj85qSFiJ_L/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/15L3BAcP4Tzdy6SA8azZXdfj85qSFiJ_L?alt=media",
+        "account": "principal"
+      },
+      {
+        "id": "1BJsCX52tqfQuGjC2ab8MEo7ZB7awOYPG",
+        "name": "Volver al futuro (1985).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T13:21:38.408Z",
+        "size": "369356",
+        "md5Checksum": "8757743ae4d4df908cb06a1c4bcbc23c",
+        "webViewLink": "https://drive.google.com/file/d/1BJsCX52tqfQuGjC2ab8MEo7ZB7awOYPG/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1BJsCX52tqfQuGjC2ab8MEo7ZB7awOYPG?alt=media",
+        "account": "principal"
+      },
       {
         "id": "14IewvP8g3u_vrdDmJVASW_kE7GkCRjdo",
         "name": "Inuyasha (2000).jpg",
@@ -4279,6 +4345,42 @@
       }
     ],
     "synopses": [
+      {
+        "id": "1XfqtkxWd5uNGkvzYK2wEzySOsLnOuXTU",
+        "name": "Volver al futuro III (1990).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T13:32:24.707Z",
+        "size": "0",
+        "md5Checksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "webViewLink": "https://drive.google.com/file/d/1XfqtkxWd5uNGkvzYK2wEzySOsLnOuXTU/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1XfqtkxWd5uNGkvzYK2wEzySOsLnOuXTU?alt=media",
+        "account": "principal",
+        "content": ""
+      },
+      {
+        "id": "1VyTUjwJdlJseCtHOAz5qIYM1inPS8EJl",
+        "name": "Volver al futuro II (1989).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T13:23:46.770Z",
+        "size": "344",
+        "md5Checksum": "6fa4759deeb0e2c436dcf8241591f27c",
+        "webViewLink": "https://drive.google.com/file/d/1VyTUjwJdlJseCtHOAz5qIYM1inPS8EJl/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1VyTUjwJdlJseCtHOAz5qIYM1inPS8EJl?alt=media",
+        "account": "principal",
+        "content": "Marty y el Doc apenas se han recuperado de su primer viaje en el tiempo cuando deben subirse nuevamente al DeLorean para arreglar la linea de tiempo que, en algún punto, se desvió de su curso original. Ahora deberán viajar al año 2015 en donde descubren un siniestro Hill Valley, en extremo diferente al tranquilo y familiar barrio de 1985."
+      },
+      {
+        "id": "1Fe2puGudeCgM1rPwa1UCE-qUlrFBFLPI",
+        "name": "Volver al futuro (1985).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T13:22:41.181Z",
+        "size": "0",
+        "md5Checksum": "d41d8cd98f00b204e9800998ecf8427e",
+        "webViewLink": "https://drive.google.com/file/d/1Fe2puGudeCgM1rPwa1UCE-qUlrFBFLPI/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1Fe2puGudeCgM1rPwa1UCE-qUlrFBFLPI?alt=media",
+        "account": "principal",
+        "content": ""
+      },
       {
         "id": "1wNIX7tAm_HA01IZsfFG8rYKX0wv7yLnn",
         "name": "Inuyasha (2000).txt",
