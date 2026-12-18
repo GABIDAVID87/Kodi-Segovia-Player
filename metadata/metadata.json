@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T03:14:37.205341+00:00",
+  "generatedAt": "2026-12-18T02:32:55.096800+00:00",
   "refreshHours": 6,
-  "totalFiles": 596,
+  "totalFiles": 616,
   "categories": {
     "banners": [
       {
@@ -1577,6 +1577,83 @@
         "webViewLink": "https://drive.google.com/file/d/1AxeZNs59lr-mpHMjFbT90rdd8b-eqr9h/view?usp=drivesdk",
         "downloadUrl": "https://www.googleapis.com/drive/v3/files/1AxeZNs59lr-mpHMjFbT90rdd8b-eqr9h?alt=media",
         "account": "principal"
+      },
+      {
+        "id": "1qo6f3ANZLPL9fqblqzEjzhuLxAUAQbhh",
+        "name": "Harry Potter y la orden del Fénix (2007).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:59:47.468Z",
+        "size": "361038",
+        "md5Checksum": "dc9231fe9f95da571b1ca981391a9454",
+        "webViewLink": "https://drive.google.com/file/d/1qo6f3ANZLPL9fqblqzEjzhuLxAUAQbhh/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1qo6f3ANZLPL9fqblqzEjzhuLxAUAQbhh?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1kh5A6Zo0OV18XU7C6qwxdXgSwxoUIhYP",
+        "name": "Harry Potter y las reliquias de la muerte - parte 2\n(2011).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:33:25.582Z",
+        "size": "454810",
+        "md5Checksum": "64bbb6c9a086258828187d63d504d128",
+        "webViewLink": "https://drive.google.com/file/d/1kh5A6Zo0OV18XU7C6qwxdXgSwxoUIhYP/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1kh5A6Zo0OV18XU7C6qwxdXgSwxoUIhYP?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1hzz_3SZRJI0ey_vyIDuTlK6q2WbS7Y_o",
+        "name": "Harry Potter y las reliquias de la muerte - Parte 1\n(2010).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:28:53.378Z",
+        "size": "477324",
+        "md5Checksum": "b25e18fa921503a26dbecbff212320b1",
+        "webViewLink": "https://drive.google.com/file/d/1hzz_3SZRJI0ey_vyIDuTlK6q2WbS7Y_o/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1hzz_3SZRJI0ey_vyIDuTlK6q2WbS7Y_o?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1QrjqtkxdUmZPmkadcGR2dxJCkDt9niQZ",
+        "name": "Harry Potter y el misterio del príncipe\n(2009).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:21:34.814Z",
+        "size": "504851",
+        "md5Checksum": "847e571d4dd34af177a8f51b7ce39d1f",
+        "webViewLink": "https://drive.google.com/file/d/1QrjqtkxdUmZPmkadcGR2dxJCkDt9niQZ/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1QrjqtkxdUmZPmkadcGR2dxJCkDt9niQZ?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1-BRCGD2GTLR_Orl1LbcqqsUZmfiNvpw1",
+        "name": "Harry Potter y el prisionero de Azkaban (2004).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:18:18.969Z",
+        "size": "521627",
+        "md5Checksum": "beb7887e804ae1c0753f1c641ce2171f",
+        "webViewLink": "https://drive.google.com/file/d/1-BRCGD2GTLR_Orl1LbcqqsUZmfiNvpw1/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1-BRCGD2GTLR_Orl1LbcqqsUZmfiNvpw1?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1M7rdrD6YIDntN-OCI7UwedPuuTQg83DQ",
+        "name": "Harry Potter y el cáliz de fuego (2005).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:15:55.907Z",
+        "size": "401153",
+        "md5Checksum": "8ca02d2d11eb50d9bc93ac50f05c7f1d",
+        "webViewLink": "https://drive.google.com/file/d/1M7rdrD6YIDntN-OCI7UwedPuuTQg83DQ/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1M7rdrD6YIDntN-OCI7UwedPuuTQg83DQ?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1TQYjiAgdaMn6g-TOvZKf2AdngQlFT34X",
+        "name": "Harry Potter y la cámara secreta (2002).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T00:56:47.417Z",
+        "size": "364234",
+        "md5Checksum": "7654b6a1bdacd1675351e4ee3b4aa4a5",
+        "webViewLink": "https://drive.google.com/file/d/1TQYjiAgdaMn6g-TOvZKf2AdngQlFT34X/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1TQYjiAgdaMn6g-TOvZKf2AdngQlFT34X?alt=media",
+        "account": "secundaria"
       }
     ],
     "posters": [
@@ -3163,6 +3240,83 @@
         "webViewLink": "https://drive.google.com/file/d/1605tGY0rY2h5BH2OIHT9eKa4B0GHyd-6/view?usp=drivesdk",
         "downloadUrl": "https://www.googleapis.com/drive/v3/files/1605tGY0rY2h5BH2OIHT9eKa4B0GHyd-6?alt=media",
         "account": "principal"
+      },
+      {
+        "id": "1CVDR_XEDO3rgfNOomjjkFb4YS2A3f-es",
+        "name": "Harry Potter y la orden del Fénix (2007).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T02:04:51.175Z",
+        "size": "656144",
+        "md5Checksum": "01087b72c1455890affb15ec6d05c77e",
+        "webViewLink": "https://drive.google.com/file/d/1CVDR_XEDO3rgfNOomjjkFb4YS2A3f-es/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1CVDR_XEDO3rgfNOomjjkFb4YS2A3f-es?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1dgyZ1UauNQt3BpN3Q-TF6MjObD7syd1V",
+        "name": "Harry Potter y las reliquias de la muerte - parte 2\n(2011).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:34:32.669Z",
+        "size": "639784",
+        "md5Checksum": "d980620c41ab2557d12777f2991c568b",
+        "webViewLink": "https://drive.google.com/file/d/1dgyZ1UauNQt3BpN3Q-TF6MjObD7syd1V/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1dgyZ1UauNQt3BpN3Q-TF6MjObD7syd1V?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1dy6X7K1ymYrtu_HahtXxOv9T-brgIKLI",
+        "name": "Harry Potter y las reliquias de la muerte - Parte 1\n(2010).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:28:32.215Z",
+        "size": "630793",
+        "md5Checksum": "3b86681aa447564a08fcccae824673c4",
+        "webViewLink": "https://drive.google.com/file/d/1dy6X7K1ymYrtu_HahtXxOv9T-brgIKLI/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1dy6X7K1ymYrtu_HahtXxOv9T-brgIKLI?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1NCGS3j-yz8fWEtxZa-EDgO5thxGbWdBy",
+        "name": "Harry Potter y el misterio del príncipe\n(2009).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:21:14.577Z",
+        "size": "666039",
+        "md5Checksum": "566e567879cc70aaac05c9a0d5818e35",
+        "webViewLink": "https://drive.google.com/file/d/1NCGS3j-yz8fWEtxZa-EDgO5thxGbWdBy/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1NCGS3j-yz8fWEtxZa-EDgO5thxGbWdBy?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "13KaREMj46JbkZ8mQFFkkV9E5E9uISjp2",
+        "name": "Harry Potter y el prisionero de Azkaban (2004).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:18:27.014Z",
+        "size": "742167",
+        "md5Checksum": "b03e771a1c69923700ac572165d7f6a0",
+        "webViewLink": "https://drive.google.com/file/d/13KaREMj46JbkZ8mQFFkkV9E5E9uISjp2/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/13KaREMj46JbkZ8mQFFkkV9E5E9uISjp2?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1LNKI1VZ9ahG73efID0iIAAD4wWUC7-qz",
+        "name": "Harry Potter y el cáliz de fuego (2005).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T01:15:40.832Z",
+        "size": "684780",
+        "md5Checksum": "8ad1dc9e0b74270fea63f85bc1594ad3",
+        "webViewLink": "https://drive.google.com/file/d/1LNKI1VZ9ahG73efID0iIAAD4wWUC7-qz/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1LNKI1VZ9ahG73efID0iIAAD4wWUC7-qz?alt=media",
+        "account": "secundaria"
+      },
+      {
+        "id": "1bhjPFeSWVFq4I1Qt3a-dJBPkXH5LMcX7",
+        "name": "Harry Potter y la cámara secreta (2002).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-18T00:56:04.807Z",
+        "size": "605784",
+        "md5Checksum": "3254f7408ef98369fc775d6822816a40",
+        "webViewLink": "https://drive.google.com/file/d/1bhjPFeSWVFq4I1Qt3a-dJBPkXH5LMcX7/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1bhjPFeSWVFq4I1Qt3a-dJBPkXH5LMcX7?alt=media",
+        "account": "secundaria"
       }
     ],
     "season_posters": [
@@ -5783,6 +5937,78 @@
         "downloadUrl": "https://www.googleapis.com/drive/v3/files/18zqoPHHhFc94zLHXTK8tzUOhEZQyboXd?alt=media",
         "account": "principal",
         "content": "Sonny Hayes fue el fenómeno más prometedor de la Fórmula 1 en la década de 1990, hasta que un accidente en la pista acabó prácticamente con su carrera. Treinta años después es un piloto nómada a sueldo al que contacta su antiguo compañero de equipo, Rubén Cervantes, propietario de un equipo de Fórmula 1 al borde de la quiebra. Rubén convence a Sonny para volver a la categoría reina del automovilismo y tener una última oportunidad para salvar al equipo. Su compañero será el novato Joshua Pearce, el piloto estrella del equipo, que está decidido a imponer su propio ritmo."
+      },
+      {
+        "id": "16KP-ZEuJ48VevTzW4POdM7qBt1gJZ_Qw",
+        "name": "Harry Potter y las reliquias de la muerte - parte 2 (2011).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T01:35:42.335Z",
+        "size": "148",
+        "md5Checksum": "2a09b452e6d903574c947d2e2511d610",
+        "webViewLink": "https://drive.google.com/file/d/16KP-ZEuJ48VevTzW4POdM7qBt1gJZ_Qw/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/16KP-ZEuJ48VevTzW4POdM7qBt1gJZ_Qw?alt=media",
+        "account": "secundaria",
+        "content": "Harry Potter y las Reliquias de la Muerte” (parte 2), es la aventura final de la saga de Harry Potter. La película que es un evento muy esperado."
+      },
+      {
+        "id": "1wQ5-QlRZlK9y-G5bUvUsYBpQFtOUbpqx",
+        "name": "Harry Potter y las reliquias de la muerte - Parte 1 (2010).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T01:30:09.461Z",
+        "size": "173",
+        "md5Checksum": "0ec30e0051323315988bc3db0a9e9f35",
+        "webViewLink": "https://drive.google.com/file/d/1wQ5-QlRZlK9y-G5bUvUsYBpQFtOUbpqx/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1wQ5-QlRZlK9y-G5bUvUsYBpQFtOUbpqx?alt=media",
+        "account": "secundaria",
+        "content": "Harry, Ron y Hermione se involucran en una peligrosa misión para vencer y destruir el elemento clave que le hace a Voldemort ser inmortal e indestructible: los Horrocruxes."
+      },
+      {
+        "id": "1YUCWa9T4zI2BYnT8XFeHYakfGiMuL8HR",
+        "name": "Harry Potter y el prisionero de Azkaban (2004).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T01:17:56.385Z",
+        "size": "186",
+        "md5Checksum": "8686437ebd4d0a743efb0b385f8f29c2",
+        "webViewLink": "https://drive.google.com/file/d/1YUCWa9T4zI2BYnT8XFeHYakfGiMuL8HR/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1YUCWa9T4zI2BYnT8XFeHYakfGiMuL8HR?alt=media",
+        "account": "secundaria",
+        "content": "Harry deberá enfrentárse a los Dementores que son ladrones de almas, defenderse del peligroso hombre lobo y lidiar con la verdad acerca de la relación entre Sirius Black y sus padres."
+      },
+      {
+        "id": "1X6avkByIFCt4CJgXBWzCcwE3LdN7Rcv8",
+        "name": "Harry Potter y el misterio del príncipe (2009).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T01:15:11.440Z",
+        "size": "249",
+        "md5Checksum": "7d2082eaf0736d1aea5c109856f5009e",
+        "webViewLink": "https://drive.google.com/file/d/1X6avkByIFCt4CJgXBWzCcwE3LdN7Rcv8/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1X6avkByIFCt4CJgXBWzCcwE3LdN7Rcv8?alt=media",
+        "account": "secundaria",
+        "content": "Hogwarts ya no es un lugar seguro. Dumbledore y Harry emprenden una serie de peligrosos viajes en un intento por descubrir el secreto para destruir a Lord Voldemort, quien sigue aterrorizando tanto en el mundo de los magos como en el de los Muggles."
+      },
+      {
+        "id": "1NZjulVxkT-69lfHW3jpEdzBVlIWJ5Pi_",
+        "name": "Harry Potter y el cáliz de fuego (2005).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T01:11:00.186Z",
+        "size": "187",
+        "md5Checksum": "085d235bdcc2e4bbf3286542fb1c1b75",
+        "webViewLink": "https://drive.google.com/file/d/1NZjulVxkT-69lfHW3jpEdzBVlIWJ5Pi_/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1NZjulVxkT-69lfHW3jpEdzBVlIWJ5Pi_?alt=media",
+        "account": "secundaria",
+        "content": "Harry debe enfrentar a un dragón infalible, demonios acuáticos feroces y un laberinto encantado, solamente para encontrarse con el cruel descubrimiento de El Quien No Debe Ser Nombrado."
+      },
+      {
+        "id": "1-L0Dm4Yn39ayJBdldzDWWAT9dYhQC0Wa",
+        "name": "Harry Potter y la cámara secreta (2002).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-18T01:02:03.133Z",
+        "size": "195",
+        "md5Checksum": "1740d81b454a1e52f77a33ff7d9d85fb",
+        "webViewLink": "https://drive.google.com/file/d/1-L0Dm4Yn39ayJBdldzDWWAT9dYhQC0Wa/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1-L0Dm4Yn39ayJBdldzDWWAT9dYhQC0Wa?alt=media",
+        "account": "secundaria",
+        "content": "En su segundo año en Hogwarts, Harry Potter escucha extrañas voces y descubre que la legendaria Cámara Secreta ha sido abierta, desatando una fuerza monstruosa que petrifica a los estudiantes."
       }
     ],
     "season_synopses": [
