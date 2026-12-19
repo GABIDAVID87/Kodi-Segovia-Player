@@ -296,13 +296,20 @@ class SeriesScreen(
             clipChildren = false
         }
 
-        // Título de la serie
+        // Título adaptable para TV: hasta dos líneas y reducción automática.
         content.addView(TextView(activity).apply {
-            text = name(serie.titulo)
+            text = name(serie.titulo).trim()
             textSize = 34f
+            setAutoSizeTextTypeUniformWithConfiguration(
+                18, 34, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+            )
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
         })
 
         // Información de año, temporadas, género y estrellas
