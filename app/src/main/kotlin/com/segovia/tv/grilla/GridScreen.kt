@@ -405,9 +405,10 @@ class GridScreen(
         loadNextBatch()
 
         scroll.addView(grid)
-        scroll.setOnScrollChangeListener { view: ScrollView, _, scrollY, _, _ ->
-            val content = view.getChildAt(0) ?: return@setOnScrollChangeListener
-            val remaining = content.height - (scrollY + view.height)
+        scroll.setOnScrollChangeListener { view: View, _, scrollY, _, _ ->
+            val scrollView = view as? ScrollView ?: return@setOnScrollChangeListener
+            val content = scrollView.getChildAt(0) ?: return@setOnScrollChangeListener
+            val remaining = content.height - (scrollY + scrollView.height)
             if (remaining <= dp(500) && loadedCount < items.size) {
                 loadNextBatch()
             }
