@@ -1,10 +1,21 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T16:08:44.709065+00:00",
+  "generatedAt": "2026-12-20T00:13:43.027060+00:00",
   "refreshHours": 6,
   "totalFiles": 631,
   "categories": {
     "banners": [
+      {
+        "id": "1Phf4RKTv_G2eSLhrtZH4QTXw0EXFcnH2",
+        "name": "Volver al futuro II (1989).png",
+        "mimeType": "image/png",
+        "modifiedTime": "2026-12-19T02:33:57.911Z",
+        "size": "2397948",
+        "md5Checksum": "68ea0da4a2f7cf837755939c00f543a8",
+        "webViewLink": "https://drive.google.com/file/d/1Phf4RKTv_G2eSLhrtZH4QTXw0EXFcnH2/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1Phf4RKTv_G2eSLhrtZH4QTXw0EXFcnH2?alt=media",
+        "account": "principal"
+      },
       {
         "id": "1PhgWJM5spIt3pDIsrqmWuQ_NWg510gOC",
         "name": "Volver al futuro III (1990).jpg",
@@ -25,17 +36,6 @@
         "md5Checksum": "8757743ae4d4df908cb06a1c4bcbc23c",
         "webViewLink": "https://drive.google.com/file/d/1BJsCX52tqfQuGjC2ab8MEo7ZB7awOYPG/view?usp=drivesdk",
         "downloadUrl": "https://www.googleapis.com/drive/v3/files/1BJsCX52tqfQuGjC2ab8MEo7ZB7awOYPG?alt=media",
-        "account": "principal"
-      },
-      {
-        "id": "1gEQUwKO18PP4bY_UYDMzwB-h1BpKm48L",
-        "name": "Volver al futuro II (1989).png",
-        "mimeType": "image/png",
-        "modifiedTime": "2026-12-18T13:20:37.043Z",
-        "size": "3590471",
-        "md5Checksum": "9ab9d3fc8b69a05c4ca8adc599a25a73",
-        "webViewLink": "https://drive.google.com/file/d/1gEQUwKO18PP4bY_UYDMzwB-h1BpKm48L/view?usp=drivesdk",
-        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1gEQUwKO18PP4bY_UYDMzwB-h1BpKm48L?alt=media",
         "account": "principal"
       },
       {
@@ -4346,16 +4346,28 @@
     ],
     "synopses": [
       {
-        "id": "1XfqtkxWd5uNGkvzYK2wEzySOsLnOuXTU",
+        "id": "1WKjAvYVTDzz2IFi81gwTpr52YSvr1CnS",
         "name": "Volver al futuro III (1990).txt",
         "mimeType": "text/plain",
-        "modifiedTime": "2026-12-18T13:32:24.707Z",
-        "size": "0",
-        "md5Checksum": "d41d8cd98f00b204e9800998ecf8427e",
-        "webViewLink": "https://drive.google.com/file/d/1XfqtkxWd5uNGkvzYK2wEzySOsLnOuXTU/view?usp=drivesdk",
-        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1XfqtkxWd5uNGkvzYK2wEzySOsLnOuXTU?alt=media",
+        "modifiedTime": "2026-12-20T00:09:48.298Z",
+        "size": "164",
+        "md5Checksum": "fc887528eeb35d32748d16ea6905d136",
+        "webViewLink": "https://drive.google.com/file/d/1WKjAvYVTDzz2IFi81gwTpr52YSvr1CnS/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1WKjAvYVTDzz2IFi81gwTpr52YSvr1CnS?alt=media",
         "account": "principal",
-        "content": ""
+        "content": "Marty McFly viaja al Salvaje Oeste de 1885 para rescatar al Doc Brown de una muerte segura y encontrar la forma de regresar a casa sin combustible para el DeLorean."
+      },
+      {
+        "id": "1GqAvRlRA9BVw_X4NUzM3RJZwHwjvH0FU",
+        "name": "Volver al futuro (1985).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-20T00:07:23.448Z",
+        "size": "204",
+        "md5Checksum": "c1b82fd8ebb637f9fd56adaeb4b4262f",
+        "webViewLink": "https://drive.google.com/file/d/1GqAvRlRA9BVw_X4NUzM3RJZwHwjvH0FU/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1GqAvRlRA9BVw_X4NUzM3RJZwHwjvH0FU?alt=media",
+        "account": "principal",
+        "content": "Marty McFly viaja accidentalmente al año 1955 en un DeLorean convertido en máquina del tiempo y debe asegurarse de que sus padres se enamoren para no borrar su propia existencia y poder regresar a 1985."
       },
       {
         "id": "1VyTUjwJdlJseCtHOAz5qIYM1inPS8EJl",
@@ -4368,18 +4380,6 @@
         "downloadUrl": "https://www.googleapis.com/drive/v3/files/1VyTUjwJdlJseCtHOAz5qIYM1inPS8EJl?alt=media",
         "account": "principal",
         "content": "Marty y el Doc apenas se han recuperado de su primer viaje en el tiempo cuando deben subirse nuevamente al DeLorean para arreglar la linea de tiempo que, en algún punto, se desvió de su curso original. Ahora deberán viajar al año 2015 en donde descubren un siniestro Hill Valley, en extremo diferente al tranquilo y familiar barrio de 1985."
-      },
-      {
-        "id": "1Fe2puGudeCgM1rPwa1UCE-qUlrFBFLPI",
-        "name": "Volver al futuro (1985).txt",
-        "mimeType": "text/plain",
-        "modifiedTime": "2026-12-18T13:22:41.181Z",
-        "size": "0",
-        "md5Checksum": "d41d8cd98f00b204e9800998ecf8427e",
-        "webViewLink": "https://drive.google.com/file/d/1Fe2puGudeCgM1rPwa1UCE-qUlrFBFLPI/view?usp=drivesdk",
-        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1Fe2puGudeCgM1rPwa1UCE-qUlrFBFLPI?alt=media",
-        "account": "principal",
-        "content": ""
       },
       {
         "id": "1wNIX7tAm_HA01IZsfFG8rYKX0wv7yLnn",
