@@ -231,7 +231,7 @@ class GridScreen(
 
         val cards = mutableListOf<View>()
 
-        items.forEach { data ->
+        fun addCard(data: Card) {
 
             lateinit var border: View
 
@@ -380,45 +380,39 @@ class GridScreen(
             cards.add(card)
         }
 
-        grid.post {
+        var loadedCount = 0
+        val batchSize = 32
 
+        fun updateFocusLinks() {
             cards.forEachIndexed { index, v ->
-
                 val col = index % 8
-
-                v.nextFocusRightId =
-                    if (col < 7 && index + 1 < cards.size) {
-                        cards[index + 1].id
-                    } else {
-                        v.id
-                    }
-
-                v.nextFocusLeftId =
-                    if (col > 0) {
-                        cards[index - 1].id
-                    } else {
-                        movies.id
-                    }
-
-                v.nextFocusDownId =
-                    if (index + 8 < cards.size) {
-                        cards[index + 8].id
-                    } else {
-                        v.id
-                    }
-
-                v.nextFocusUpId =
-                    if (index - 8 >= 0) {
-                        cards[index - 8].id
-                    } else {
-                        movies.id
-                    }
+                v.nextFocusRightId = if (col < 7 && index + 1 < cards.size) cards[index + 1].id else v.id
+                v.nextFocusLeftId = if (col > 0) cards[index - 1].id else movies.id
+                v.nextFocusDownId = if (index + 8 < cards.size) cards[index + 8].id else v.id
+                v.nextFocusUpId = if (index - 8 >= 0) cards[index - 8].id else movies.id
             }
-
-            cards.firstOrNull()?.requestFocus()
         }
 
+        fun loadNextBatch() {
+            val endIndex = (loadedCount + batchSize).coerceAtMost(items.size)
+            while (loadedCount < endIndex) {
+                addCard(items[loadedCount])
+                loadedCount++
+            }
+            updateFocusLinks()
+        }
+
+        loadNextBatch()
+
         scroll.addView(grid)
+        scroll.setOnScrollChangeListener { view: ScrollView, _, scrollY, _, _ ->
+            val content = view.getChildAt(0) ?: return@setOnScrollChangeListener
+            val remaining = content.height - (scrollY + view.height)
+            if (remaining <= dp(500) && loadedCount < items.size) {
+                loadNextBatch()
+            }
+        }
+        grid.post { cards.firstOrNull()?.requestFocus() }
 
         root.addView(scroll)
 
