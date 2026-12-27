@@ -1,10 +1,21 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-20T00:13:43.027060+00:00",
+  "generatedAt": "2026-12-27T21:33:40.229127+00:00",
   "refreshHours": 6,
-  "totalFiles": 631,
+  "totalFiles": 634,
   "categories": {
     "banners": [
+      {
+        "id": "1CbfdCEk0ahMWgyN2nX22ZCaNB9SkzWFc",
+        "name": "El chico que salvó la Navidad (2021).png",
+        "mimeType": "image/png",
+        "modifiedTime": "2026-12-27T19:24:54.582Z",
+        "size": "2507004",
+        "md5Checksum": "79a4bb7aad661abb775427eefb2cb530",
+        "webViewLink": "https://drive.google.com/file/d/1CbfdCEk0ahMWgyN2nX22ZCaNB9SkzWFc/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1CbfdCEk0ahMWgyN2nX22ZCaNB9SkzWFc?alt=media",
+        "account": "principal"
+      },
       {
         "id": "1Phf4RKTv_G2eSLhrtZH4QTXw0EXFcnH2",
         "name": "Volver al futuro II (1989).png",
@@ -1701,6 +1712,17 @@
       }
     ],
     "posters": [
+      {
+        "id": "16ncms7L7yMlb-brTiJOtwcSJxJElSTGF",
+        "name": "El chico que salvó la Navidad (2021).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-27T19:24:18.223Z",
+        "size": "854090",
+        "md5Checksum": "c393466c1d057a00b93776d9ed519236",
+        "webViewLink": "https://drive.google.com/file/d/16ncms7L7yMlb-brTiJOtwcSJxJElSTGF/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/16ncms7L7yMlb-brTiJOtwcSJxJElSTGF?alt=media",
+        "account": "principal"
+      },
       {
         "id": "1h4fTopRRptb_imjm_aS5vVUX7-rMYsNk",
         "name": "Volver al futuro III (1990).jpg",
@@ -4345,6 +4367,18 @@
       }
     ],
     "synopses": [
+      {
+        "id": "12QfhLS7Jj4eJ_SaY8QtZkKb3RD3ovuAT",
+        "name": "El chico que salvó la Navidad (2021).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-27T19:25:14.740Z",
+        "size": "172",
+        "md5Checksum": "807c4c3a2ea5b474decab337d1e0ab85",
+        "webViewLink": "https://drive.google.com/file/d/12QfhLS7Jj4eJ_SaY8QtZkKb3RD3ovuAT/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/12QfhLS7Jj4eJ_SaY8QtZkKb3RD3ovuAT?alt=media",
+        "account": "principal",
+        "content": "El joven Nikolas encuentra su destino en una aldea mágica habitada por duendes, durante una misión para encontrar a su padre... y llevar a casa el regalo de la esperanza."
+      },
       {
         "id": "1WKjAvYVTDzz2IFi81gwTpr52YSvr1CnS",
         "name": "Volver al futuro III (1990).txt",
