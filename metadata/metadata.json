@@ -1,10 +1,21 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T21:33:40.229127+00:00",
+  "generatedAt": "2026-12-28T21:30:40.141383+00:00",
   "refreshHours": 6,
-  "totalFiles": 634,
+  "totalFiles": 637,
   "categories": {
     "banners": [
+      {
+        "id": "1ahbRaH3-33-sJ27v52UbTexD7HRtNg0-",
+        "name": "La Princesa y el Sapo (2009).png",
+        "mimeType": "image/png",
+        "modifiedTime": "2026-12-28T21:22:45.185Z",
+        "size": "3131412",
+        "md5Checksum": "ce59323899c3cf55168afef45a94c4f5",
+        "webViewLink": "https://drive.google.com/file/d/1ahbRaH3-33-sJ27v52UbTexD7HRtNg0-/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1ahbRaH3-33-sJ27v52UbTexD7HRtNg0-?alt=media",
+        "account": "principal"
+      },
       {
         "id": "1CbfdCEk0ahMWgyN2nX22ZCaNB9SkzWFc",
         "name": "El chico que salvó la Navidad (2021).png",
@@ -1712,6 +1723,17 @@
       }
     ],
     "posters": [
+      {
+        "id": "1wzVI5DEcxp9zPUM93TdzfBqsP8FEytKR",
+        "name": "La Princesa y el Sapo (2009).jpg",
+        "mimeType": "image/jpeg",
+        "modifiedTime": "2026-12-28T21:24:50.258Z",
+        "size": "5877620",
+        "md5Checksum": "f95d088f03417601ca2ce9ac8270abbf",
+        "webViewLink": "https://drive.google.com/file/d/1wzVI5DEcxp9zPUM93TdzfBqsP8FEytKR/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1wzVI5DEcxp9zPUM93TdzfBqsP8FEytKR?alt=media",
+        "account": "principal"
+      },
       {
         "id": "16ncms7L7yMlb-brTiJOtwcSJxJElSTGF",
         "name": "El chico que salvó la Navidad (2021).jpg",
@@ -4367,6 +4389,18 @@
       }
     ],
     "synopses": [
+      {
+        "id": "1yeOZkd8e2n-s8Vo1zp2K0qYqNFME1p2g",
+        "name": "La Princesa y el Sapo (2009).txt",
+        "mimeType": "text/plain",
+        "modifiedTime": "2026-12-28T21:21:22.525Z",
+        "size": "141",
+        "md5Checksum": "61c00b025756094d7eb5823e9881f07f",
+        "webViewLink": "https://drive.google.com/file/d/1yeOZkd8e2n-s8Vo1zp2K0qYqNFME1p2g/view?usp=drivesdk",
+        "downloadUrl": "https://www.googleapis.com/drive/v3/files/1yeOZkd8e2n-s8Vo1zp2K0qYqNFME1p2g?alt=media",
+        "account": "principal",
+        "content": "Descubre lo que realmente sucede después de que la princesa besó al sapo en una inspiradora vuelta de tuerca al beso más famoso del mundo."
+      },
       {
         "id": "12QfhLS7Jj4eJ_SaY8QtZkKb3RD3ovuAT",
         "name": "El chico que salvó la Navidad (2021).txt",
