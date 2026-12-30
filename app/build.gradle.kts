@@ -1,14 +1,3 @@
-import java.util.Base64
-
-// Las cuentas de servicio llegan exclusivamente desde GitHub Actions Secrets.
-// Se codifican en Base64 para evitar problemas con saltos de línea en las claves JSON.
-val googleServiceAccountPrimaryB64 = Base64.getEncoder().encodeToString(
-    (System.getenv("GOOGLE_SERVICE_ACCOUNT_PRIMARY") ?: "").toByteArray(Charsets.UTF_8)
-)
-val googleServiceAccountBackupB64 = Base64.getEncoder().encodeToString(
-    (System.getenv("GOOGLE_SERVICE_ACCOUNT_BACKUP") ?: "").toByteArray(Charsets.UTF_8)
-)
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,10 +7,6 @@ android {
     namespace = "com.segovia.kodiplayer"
     compileSdk = 36
 
-    buildFeatures {
-        buildConfig = true
-    }
-
     defaultConfig {
         applicationId = "com.segovia.kodiplayer"
         minSdk = 24
@@ -29,16 +14,6 @@ android {
         versionCode = 4
         versionName = "1.2.1-segovia-tv"
 
-        buildConfigField(
-            "String",
-            "GOOGLE_SERVICE_ACCOUNT_PRIMARY_B64",
-            "\"$googleServiceAccountPrimaryB64\""
-        )
-        buildConfigField(
-            "String",
-            "GOOGLE_SERVICE_ACCOUNT_BACKUP_B64",
-            "\"$googleServiceAccountBackupB64\""
-        )
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
