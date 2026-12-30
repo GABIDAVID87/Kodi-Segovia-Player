@@ -48,7 +48,9 @@ class ContentRepository(
             Context.MODE_PRIVATE
         )
 
-        if (!p.getBoolean("cache_metadata_ready", false)) {
+        if (!p.getBoolean("cache_metadata_ready", false) ||
+            p.getInt("cache_worker_metadata_version", 0) != 1
+        ) {
             return false
         }
 
@@ -130,83 +132,33 @@ class ContentRepository(
         }
     }
 
-    /**
-     * Una caché del catálogo de vídeos no significa que los metadatos de Drive
-     * estén descargados. Antes se marcaba la caché como lista incluso cuando
-     * faltaban pósteres/banners y eso impedía el primer intento de sincronización.
-     */
-    fun needsInitialMetadataSync(): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString("cache_synopsis_map", null)
-        if (raw.isNullOrBlank()) return true
-        return try {
-            val map = JSONObject(raw)
-            val keys = map.keys().asSequence().toList()
-            map.length() == 0 ||
-                keys.none { it.startsWith("poster:", true) } ||
-                keys.none { it.startsWith("banner:", true) }
-        } catch (_: Exception) {
-            true
-        }
-    }
-
     fun refreshAsync() {
         thread(name = "segovia-catalog-refresh") {
             try {
                 val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-                val cachedSynopsis = try {
-                    JSONObject(prefs.getString("cache_synopsis_map", "{}") ?: "{}")
-                } catch (_: Exception) {
-                    JSONObject()
-                }
-                val cacheWasComplete = !needsInitialMetadataSync()
-
-                // El catálogo de vídeos sigue viniendo del Worker. Los cinco directorios
-                // de metadatos se sincronizan directamente desde Drive mediante las
-                // cuentas principal/secundaria. El bridge solo devuelve datos si una
-                // cuenta completó toda la sincronización.
+                // La única fuente remota de catálogo y metadatos será el Worker.
+                // Se descarta el mapa antiguo para no conservar referencias driveasset://.
                 val catalogJson = downloadCatalog()
-                val freshMetadata = downloadDirectSynopses()
+                parseCatalog(catalogJson, JSONObject())
 
-                val mergedMetadata = JSONObject(cachedSynopsis.toString())
-                val keys = freshMetadata.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    mergedMetadata.put(key, freshMetadata.get(key))
-                }
-
-                // No bloquear el catálogo de películas/series si Drive no entrega
-                // metadatos. El catálogo de vídeo viene del Worker y debe mostrarse
-                // igualmente; pósteres, banners y sinopsis se completan cuando Drive
-                // vuelva a estar disponible. Así evitamos que un fallo de credenciales
-                // deje la pantalla completamente vacía.
-                if (freshMetadata.length() == 0) {
-                    android.util.Log.w(
-                        "SegoviaMetadata",
-                        "Google Drive no entregó metadatos nuevos. Se publica el catálogo con la última caché disponible."
-                    )
-                }
-
-                // Guardar el mapa completo antes de crear/publicar las listas.
                 prefs.edit()
-                    .putString("cache_synopsis_map", mergedMetadata.toString())
+                    .remove("cache_synopsis_map")
                     .putBoolean("cache_metadata_ready", true)
+                    .putInt("cache_worker_metadata_version", 1)
                     .apply()
 
-                parseCatalog(catalogJson, mergedMetadata)
                 saveCache()
                 onUpdated()
 
                 android.util.Log.i(
-                    "SegoviaMetadata",
-                    "Catálogo unido y publicado: ${peliculas.size} películas, " +
-                        "${series.size} series, ${mergedMetadata.length()} claves de metadatos."
+                    "SegoviaCatalog",
+                    "Catálogo del Worker publicado: ${peliculas.size} películas, ${series.size} series."
                 )
             } catch (e: Exception) {
                 android.util.Log.e(
-                    "SegoviaMetadata",
-                    "No se pudo unir el catálogo con los metadatos; se conserva la última versión válida.",
+                    "SegoviaCatalog",
+                    "No se pudo actualizar el catálogo desde el Worker; se conserva la última versión válida.",
                     e
                 )
             }
@@ -262,26 +214,6 @@ class ContentRepository(
                     it.readText()
                 }
         )
-    }
-
-    private fun downloadDirectSynopses(): JSONObject {
-        return try {
-            // Sincronización directa desde Google Drive. El bridge intenta primero
-            // la cuenta principal y, ante cualquier fallo, la secundaria. Cada intento
-            // es completo y aislado; nunca mezcla resultados parciales de ambas cuentas.
-            val metadata = GoogleDriveMetadataBridge(context).downloadMetadataMap(forceRefresh = true)
-            if (metadata.length() == 0) {
-                throw IllegalStateException("Google Drive devolvió un catálogo de metadatos vacío")
-            }
-            metadata
-        } catch (e: Exception) {
-            android.util.Log.e(
-                "SegoviaMetadata",
-                "No se pudieron descargar los metadatos de Google Drive; se conserva la caché anterior.",
-                e
-            )
-            JSONObject()
-        }
     }
 
     private fun parseCatalog(
@@ -907,6 +839,7 @@ class ContentRepository(
                 cks.toString()
             )
             .putBoolean("cache_metadata_ready", true)
+            .putInt("cache_worker_metadata_version", 1)
             .apply()
     }
 
