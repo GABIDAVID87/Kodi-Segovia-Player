@@ -49,7 +49,7 @@ class ContentRepository(
         )
 
         if (!p.getBoolean("cache_metadata_ready", false) ||
-            p.getInt("cache_worker_metadata_version", 0) != 1
+            p.getInt("cache_worker_metadata_version", 0) != 2
         ) {
             return false
         }
@@ -145,7 +145,7 @@ class ContentRepository(
                 prefs.edit()
                     .remove("cache_synopsis_map")
                     .putBoolean("cache_metadata_ready", true)
-                    .putInt("cache_worker_metadata_version", 1)
+                    .putInt("cache_worker_metadata_version", 2)
                     .apply()
 
                 saveCache()
@@ -296,18 +296,24 @@ class ContentRepository(
             ).trim()
 
             val poster =
-                findDirectAsset(synopsisMap, "poster:", titulo)
+                o.optString("poster", "").trim().takeIf { it.isNotBlank() }
+                    ?: findDirectAsset(synopsisMap, "poster:", titulo)
                     ?: o.optString("posterUrl", o.optString("p"))
                         .takeIf { it.isNotBlank() }
                     ?: POSTER_DEFAULT
 
             val banner =
-                findDirectAsset(synopsisMap, "banner:", titulo)
+                o.optString("banner", "").trim().takeIf { it.isNotBlank() }
+                    ?: findDirectAsset(synopsisMap, "banner:", titulo)
                     ?: o.optString("bannerUrl", o.optString("b"))
                         .takeIf { it.isNotBlank() }
                     ?: BANNER_DEFAULT
 
-            val catalogSynopsis = o.optString("sinopsis", o.optString("s")).trim()
+            val catalogSynopsis = o.optString("sinopsis_texto", "").trim()
+                .ifBlank {
+                    o.optString("sinopsis", o.optString("s")).trim()
+                        .takeUnless { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+                }
             val directSynopsis = findDirectSynopsis(synopsisMap, titulo)
             val sinopsis = directSynopsis
                 ?: catalogSynopsis.takeIf { it.isNotBlank() && it != SYNOPSIS_DEFAULT }
@@ -371,7 +377,8 @@ class ContentRepository(
             // La temporada puede usarlo como fallback, pero no se fija
             // permanentemente a él.
             val poster =
-                findDirectAsset(synopsisMap, "poster:", titulo)
+                o.optString("poster", "").trim().takeIf { it.isNotBlank() }
+                    ?: findDirectAsset(synopsisMap, "poster:", titulo)
                     ?: o.optString("posterUrl", o.optString("p"))
                         .takeIf { it.isNotBlank() }
                     ?: POSTER_DEFAULT
@@ -387,12 +394,17 @@ class ContentRepository(
                 )
 
             val banner =
-                findDirectAsset(synopsisMap, "banner:", titulo)
+                o.optString("banner", "").trim().takeIf { it.isNotBlank() }
+                    ?: findDirectAsset(synopsisMap, "banner:", titulo)
                     ?: o.optString("bannerUrl", o.optString("b"))
                         .takeIf { it.isNotBlank() }
                     ?: BANNER_DEFAULT
 
-            val catalogSynopsis = o.optString("sinopsis", o.optString("s")).trim()
+            val catalogSynopsis = o.optString("sinopsis_texto", "").trim()
+                .ifBlank {
+                    o.optString("sinopsis", o.optString("s")).trim()
+                        .takeUnless { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+                }
             val directSynopsis = findDirectSynopsis(synopsisMap, titulo)
             val sinopsis = directSynopsis
                 ?: catalogSynopsis.takeIf { it.isNotBlank() && it != SYNOPSIS_DEFAULT }
@@ -480,8 +492,8 @@ class ContentRepository(
             val seasonTitle = o.optString("nombre", o.optString("titulo", o.optString("t", "Temporada ${i + 1}")))
             val seasonKey = "$cleanSerieName-s${String.format("%02d", seasonNum)}"
             val seasonKeyAlt = "$cleanSerieName-s$seasonNum"
-            var seasonDataObject: JSONObject? = null
-            var directPosterUrl: String? = null
+            var seasonDataObject: JSONObject? = o.optJSONObject("metadata_json")
+            var directPosterUrl: String? = o.optString("poster", "").trim().takeIf { it.isNotBlank() }
 
             if (synopsisMap != null) {
                 if (isSpecialSeries) {
@@ -596,8 +608,8 @@ class ContentRepository(
                 // El Worker entrega nombre visible, archivo original y código SxxExx.
                 val codigoCatalogo = c.optString("codigo").trim()
                 val tituloCatalogo = c.optString(
-                    "nombre",
-                    c.optString("titulo", c.optString("archivo", c.optString("t")))
+                    "titulo",
+                    c.optString("nombre", c.optString("archivo", c.optString("t")))
                 ).trim()
                 val streamUrl = catalogStreamUrl(
                     c.optString("url", c.optString("streamUrl", c.optString("u"))),
@@ -655,13 +667,14 @@ class ContentRepository(
                 }
 
                 if (resolvedSinopsis.isBlank() || resolvedSinopsis == SYNOPSIS_DEFAULT) {
-                    resolvedSinopsis = c.optString("sinopsis", c.optString("s")).ifBlank { SYNOPSIS_DEFAULT }
+                    resolvedSinopsis = c.optString("sinopsis_episodio",
+                        c.optString("sinopsis", c.optString("s"))).ifBlank { SYNOPSIS_DEFAULT }
                 }
 
                 caps.add(Capitulo(tituloCap, streamUrl, resolvedSinopsis, c.optString("duracion", c.optString("d", "51 min"))))
             }
 
-            val catalogSeasonPoster = o.optString("posterUrl", o.optString("p")).trim()
+            val catalogSeasonPoster = o.optString("poster", o.optString("posterUrl", o.optString("p"))).trim()
             // Los pósters descargados directamente de Drive están indexados como
             // poster:<nombre-base>. Buscar también la variante sin # porque el
             // nombre visible del catálogo puede omitirlo aunque el archivo no.
@@ -839,7 +852,7 @@ class ContentRepository(
                 cks.toString()
             )
             .putBoolean("cache_metadata_ready", true)
-            .putInt("cache_worker_metadata_version", 1)
+            .putInt("cache_worker_metadata_version", 2)
             .apply()
     }
 
